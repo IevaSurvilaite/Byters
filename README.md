@@ -5,7 +5,7 @@ This repository contains the initial basic project structure for the LinkSpace m
 - `backend/` — ASP.NET Core 10 API, EF Core/PostgreSQL data model, health endpoint, and SignalR hub.
 - `mobile/` — Expo + React Native TypeScript app with an API health check and SignalR connection factory.
 - `docker-compose.yml` — local PostgreSQL for development.
-- `openapi_TeamChat.yaml` — existing API contract; reconcile its broader TeamChat scope, naming, and raw-WebSocket event protocol with LinkSpace and SignalR before implementing endpoints.
+- `openapi.yaml` — LinkSpace MVP API contract for REST endpoints and SignalR events.
 
 The starter does not yet implement registration, authorization, conversations, message operations, or file upload. The SignalR hub is intentionally only a connection endpoint; add authentication and conversation membership authorization before broadcasting any data or exposing it outside local development.
 
