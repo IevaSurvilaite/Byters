@@ -1,0 +1,1315 @@
+openapi: 3.0.3
+info:
+  title: LinkSpace API
+  version: 1.0.0
+  description: |
+    Target REST and SignalR contract for the LinkSpace Android chat MVP. Most
+    operations are planned and are not implemented in the current starter yet.
+
+    The implementation plan defers email verification, profile editing, private
+    channels, channel editing/deletion, reactions, replies, message search,
+    presence, read receipts, and push notifications. File attachments are
+    included: a message may contain one file up to 10 MiB, sent in the same
+    multipart request as the message text. Attachments are available only to
+    users who currently have access to the conversation or channel.
+
+    All REST paths in this document, except /health, are relative to the
+    versioned base URL /api/v1. The SignalR hub is mounted at /hubs/chat outside
+    that REST base path. Use HTTPS in deployed environments. The local
+    development API runs at http://localhost:5000.
+
+    Message history is returned in ascending sequence order, 30 items per page.
+    Use before_seq to page toward older messages and after_seq to catch up after
+    reconnecting. Sending the same client_message_id again is idempotent and
+    returns the original message rather than creating a duplicate.
+
+    The SignalR hub delivers message events to authorized conversation members
+    and conversation-list events to affected users. On every authenticated
+    connection, the server associates the connection with its user; clients do
+    not subscribe to conversation groups. This also applies after reconnect.
+    REST remains the source of truth for history and reconnect catch-up.
+
+    Error codes are stable machine-readable identifiers. The message and
+    details values are user-facing Lithuanian text; clients should branch on
+    error, not parse message text.
+servers:
+  - url: http://localhost:5000/api/v1
+    description: Local development API; use HTTPS in deployed environments.
+tags:
+  - name: Authentication
+    description: Registration, sign-in, and session revocation.
+  - name: Users
+    description: Current user profile and user search.
+  - name: Conversations
+    description: Direct conversations and conversation lists.
+  - name: Channels
+    description: Public channels and their membership.
+  - name: Messages
+    description: Message history and message changes.
+  - name: Files
+    description: Message file attachments.
+  - name: Realtime
+    description: SignalR chat hub.
+  - name: System
+    description: API health.
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Check API and database health
+      description: This endpoint is outside the /api/v1 base path.
+      servers:
+        - url: http://localhost:5000
+      security: []
+      responses:
+        '200':
+          description: API is responding; components reports dependency state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: A required dependency is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '500':
+          description: Unexpected server error.
+
+  /auth/register:
+    post:
+      tags: [Authentication]
+      operationId: register
+      summary: Register a user
+      description: |
+        MVP registration does not send an email-verification message. The
+        account can sign in after successful registration. This is a deliberate
+        implementation-plan scope choice; revise if email verification becomes
+        part of the agreed MVP.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Account created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email is already registered (EMAIL_TAKEN).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Sign in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Signed in; the bearer token represents the user's session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      summary: Sign out and revoke the current session
+      responses:
+        '204':
+          description: Session revoked.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/me:
+    get:
+      tags: [Users]
+      operationId: getCurrentUser
+      summary: Get the signed-in user's private profile
+      description: This is the only user-profile response that includes the signed-in user's email address.
+      responses:
+        '200':
+          description: Current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users:
+    get:
+      tags: [Users]
+      operationId: searchUsers
+      summary: Search users to start a direct conversation
+      description: Search may match a user's email, but email addresses are never returned for other users.
+      parameters:
+        - name: query
+          in: query
+          required: true
+          description: Case-insensitive match against display name or email.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 254
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Matching users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /conversations:
+    get:
+      tags: [Conversations]
+      operationId: listConversations
+      summary: List the current user's direct conversations and channel memberships
+      description: |
+        Each item is discriminated by type. For type=direct, id is the direct
+        conversation ID used with /conversations/{conversation_id}/messages.
+        For type=channel, channel_id is the channel ID used with
+        /channels/{channel_id}/messages. Direct conversation IDs and channel
+        IDs come from different tables and may have the same numeric value;
+        never use a channel item's id as a direct conversation ID.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Conversations ordered by most recent message, empty conversations last.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /conversations/direct:
+    post:
+      tags: [Conversations]
+      operationId: createOrGetDirectConversation
+      summary: Create or return the unique direct conversation with another user
+      description: |
+        The caller cannot start a conversation with themselves. Only one direct
+        conversation exists for any pair of users, regardless of who initiates
+        it. Concurrent requests for the same pair return the same conversation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDirectConversationRequest'
+      responses:
+        '200':
+          description: Existing conversation returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectConversation'
+        '201':
+          description: Conversation created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectConversation'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: User was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /channels:
+    get:
+      tags: [Channels]
+      operationId: listPublicChannels
+      summary: Browse the public channel catalog
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Public channels.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Channels]
+      operationId: createPublicChannel
+      summary: Create a public channel
+      description: The creator is made the channel owner and first member.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChannelRequest'
+      responses:
+        '201':
+          description: Channel created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Channel'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Channel name is already in use (CHANNEL_NAME_TAKEN).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /channels/{channel_id}:
+    parameters:
+      - $ref: '#/components/parameters/ChannelId'
+    get:
+      tags: [Channels]
+      operationId: getChannel
+      summary: Get a channel
+      responses:
+        '200':
+          description: Channel details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Channel'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /channels/{channel_id}/join:
+    parameters:
+      - $ref: '#/components/parameters/ChannelId'
+    post:
+      tags: [Channels]
+      operationId: joinChannel
+      summary: Join a public channel
+      responses:
+        '200':
+          description: Membership created or already exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelMember'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /channels/{channel_id}/leave:
+    parameters:
+      - $ref: '#/components/parameters/ChannelId'
+    post:
+      tags: [Channels]
+      operationId: leaveChannel
+      summary: Leave a public channel
+      description: The owner must transfer ownership before leaving.
+      responses:
+        '204':
+          description: Membership removed.
+        '409':
+          description: The channel owner must transfer ownership before leaving (OWNER_MUST_TRANSFER).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /channels/{channel_id}/members:
+    parameters:
+      - $ref: '#/components/parameters/ChannelId'
+    get:
+      tags: [Channels]
+      operationId: listChannelMembers
+      summary: List channel members
+      responses:
+        '200':
+          description: Channel members.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChannelMember'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Channels]
+      operationId: addChannelMember
+      summary: Add a user to a channel
+      description: Only the channel owner can add members.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddChannelMemberRequest'
+      responses:
+        '200':
+          description: User was already a member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelMember'
+        '201':
+          description: Member added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelMember'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /channels/{channel_id}/members/{user_id}:
+    parameters:
+      - $ref: '#/components/parameters/ChannelId'
+      - $ref: '#/components/parameters/UserId'
+    delete:
+      tags: [Channels]
+      operationId: removeChannelMember
+      summary: Remove a member from a channel
+      description: Only the channel owner can remove members; the owner cannot remove themselves.
+      responses:
+        '204':
+          description: Member removed.
+        '409':
+          description: Owner must transfer ownership before leaving or being removed (OWNER_MUST_TRANSFER).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /channels/{channel_id}/owner:
+    parameters:
+      - $ref: '#/components/parameters/ChannelId'
+    put:
+      tags: [Channels]
+      operationId: transferChannelOwnership
+      summary: Transfer channel ownership
+      description: The current owner transfers ownership to an existing channel member in one transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferOwnershipRequest'
+      responses:
+        '200':
+          description: Ownership transferred; previous owner remains a member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelMember'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /conversations/{conversation_id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    get:
+      tags: [Messages]
+      operationId: listDirectMessages
+      summary: List messages in a direct conversation
+      description: |
+        Returns up to 30 messages in ascending sequence order. Use before_seq
+        for older history or after_seq to catch up after reconnecting. Supply
+        at most one cursor. Older pages contain the nearest older messages;
+        catch-up pages contain the earliest newer messages. The response
+        indicates whether another page exists. A client can request an initial
+        latest page without either cursor.
+      parameters:
+        - name: before_seq
+          in: query
+          description: Return the nearest older messages, with sequence numbers lower than this value.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: after_seq
+          in: query
+          description: Return the earliest newer messages, with sequence numbers greater than this value.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: limit
+          in: query
+          description: Maximum number of messages; defaults to 30.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 30
+            default: 30
+      responses:
+        '200':
+          description: Message page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Messages]
+      operationId: sendDirectMessage
+      summary: Send a message to a direct conversation
+      description: |
+        Retrying with the same sender and client_message_id returns the original
+        message without creating another message or rebroadcasting it.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '201':
+          description: Message created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '200':
+          description: Idempotent retry; existing message returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: The attached file exceeds the 10 MiB limit (FILE_TOO_LARGE).
+        '415':
+          description: The attached file type is not allowed (UNSUPPORTED_FILE_TYPE).
+
+  /channels/{channel_id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/ChannelId'
+    get:
+      tags: [Messages]
+      operationId: listChannelMessages
+      summary: List messages in a channel
+      description: |
+        Returns up to 30 messages in ascending sequence order. Use before_seq
+        for older history or after_seq to catch up after reconnecting. Supply
+        at most one cursor. Older pages contain the nearest older messages;
+        catch-up pages contain the earliest newer messages. The response
+        indicates whether another page exists. A client can request an initial
+        latest page without either cursor.
+      parameters:
+        - name: before_seq
+          in: query
+          description: Return the nearest older messages, with sequence numbers lower than this value.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: after_seq
+          in: query
+          description: Return the earliest newer messages, with sequence numbers greater than this value.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: limit
+          in: query
+          description: Maximum number of messages; defaults to 30.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 30
+            default: 30
+      responses:
+        '200':
+          description: Message page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Messages]
+      operationId: sendChannelMessage
+      summary: Send a message to a channel
+      description: |
+        Retrying with the same sender and client_message_id returns the original
+        message without creating another message or rebroadcasting it.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '201':
+          description: Message created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '200':
+          description: Idempotent retry; existing message returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: The attached file exceeds the 10 MiB limit (FILE_TOO_LARGE).
+        '415':
+          description: The attached file type is not allowed (UNSUPPORTED_FILE_TYPE).
+
+  /messages/{message_id}:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    patch:
+      tags: [Messages]
+      operationId: editMessage
+      summary: Edit a message authored by the current user
+      description: |
+        Editing a deleted message is rejected with 409 MESSAGE_DELETED.
+        Concurrent edits to a live message use last-write-wins; deletion
+        always takes precedence over a later edit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditMessageRequest'
+      responses:
+        '200':
+          description: Message edited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The message has already been deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [Messages]
+      operationId: deleteMessage
+      summary: Delete a message authored by the current user
+      description: Replaces the message content with a deleted-message placeholder while preserving its sequence.
+      responses:
+        '204':
+          description: Message deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /files/{file_id}/download:
+    parameters:
+      - $ref: '#/components/parameters/FileId'
+    get:
+      tags: [Files]
+      operationId: downloadAttachment
+      summary: Download an attachment
+      responses:
+        '200':
+          description: File content.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /hubs/chat:
+    get:
+      tags: [Realtime]
+      operationId: connectChatHub
+      summary: Connect to the authenticated SignalR chat hub
+      servers:
+        - url: http://localhost:5000
+      description: |
+        SignalR hub endpoint, not a raw WebSocket API. Connect using the
+        Microsoft SignalR client with automatic reconnect enabled. The hub
+        negotiates transports through its `/negotiate` endpoint unless the
+        client explicitly skips negotiation. Authentication and membership
+        checks are required before events are enabled.
+
+        The server automatically associates each authenticated connection with
+        the signed-in user's SignalR target. No JoinConversation or JoinChannel
+        invocation is required: the server routes each event only to the
+        affected members. After reconnect, the new connection is associated
+        with the same user automatically.
+
+        Server-to-client methods:
+        - `ConversationCreated(conversation)`: a direct conversation was created, or the user joined/was added to a channel; sent to each affected user so their conversation list can update.
+        - `ConversationUpdated(conversation)`: the latest-message summary changed; sent to current conversation members.
+        - `MessageCreated(message)`: a new message was persisted.
+        - `MessageUpdated(message)`: a message was edited.
+        - `MessageDeleted(message)`: a message was deleted; the same Message shape is used, with `content: null` and `is_deleted: true`.
+
+        After reconnecting, fetch messages missed while offline with the relevant
+        REST history endpoint and `after_seq`. Use the direct conversation's
+        `id` with its REST path, and the channel's `channel_id` with its REST
+        path.
+      x-signalr-hub: true
+      responses:
+        '101':
+          description: SignalR WebSocket transport established.
+        '200':
+          description: SignalR long-polling transport response.
+        '401':
+          description: Missing or invalid session token.
+
+  /hubs/chat/negotiate:
+    post:
+      tags: [Realtime]
+      operationId: negotiateChatHub
+      summary: Negotiate a SignalR transport
+      description: Called automatically by the SignalR client before connecting unless negotiation is explicitly skipped.
+      servers:
+        - url: http://localhost:5000
+      responses:
+        '200':
+          description: SignalR transport negotiation result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignalRNegotiation'
+        '401':
+          description: Missing or invalid session token.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque session token
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: Maximum number of results.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor returned by the previous page.
+      schema:
+        type: string
+    ConversationId:
+      name: conversation_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    ChannelId:
+      name: channel_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    MessageId:
+      name: message_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    FileId:
+      name: file_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+  responses:
+    ValidationError:
+      description: Request validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Authentication is required or the session is invalid (UNAUTHORIZED or SESSION_EXPIRED).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: The user is authenticated but lacks permission (FORBIDDEN or NOT_A_MEMBER).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: The resource does not exist or is not visible to the caller (NOT_FOUND).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+          description: User-facing message in Lithuanian. Clients must not parse this text.
+          example: Pateikti duomenys neteisingi.
+        details:
+          type: object
+          description: Optional map of request field names to Lithuanian validation messages.
+          additionalProperties:
+            type: string
+    ErrorCode:
+      type: string
+      description: Stable error identifier for client-side handling.
+      enum:
+        - VALIDATION_ERROR
+        - EMAIL_TAKEN
+        - INVALID_CREDENTIALS
+        - SESSION_EXPIRED
+        - UNAUTHORIZED
+        - FORBIDDEN
+        - NOT_FOUND
+        - CHANNEL_NAME_TAKEN
+        - NOT_A_MEMBER
+        - OWNER_MUST_TRANSFER
+        - MESSAGE_DELETED
+        - FILE_TOO_LARGE
+        - UNSUPPORTED_FILE_TYPE
+      x-enumDescriptions:
+        VALIDATION_ERROR: Request fields failed validation.
+        EMAIL_TAKEN: Email address is already registered.
+        INVALID_CREDENTIALS: Email or password is incorrect.
+        SESSION_EXPIRED: Session has expired or was revoked.
+        UNAUTHORIZED: Authentication is missing or invalid.
+        FORBIDDEN: User is not allowed to perform this action.
+        NOT_FOUND: Resource does not exist or is not visible.
+        CHANNEL_NAME_TAKEN: Channel name is already in use.
+        NOT_A_MEMBER: User is not a member of this channel.
+        OWNER_MUST_TRANSFER: Channel owner must transfer ownership first.
+        MESSAGE_DELETED: Deleted messages cannot be edited.
+        FILE_TOO_LARGE: Attachment exceeds the maximum allowed size.
+        UNSUPPORTED_FILE_TYPE: Attachment file type is not allowed.
+    RegisterRequest:
+      type: object
+      required: [email, display_name, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        display_name:
+          type: string
+          minLength: 2
+          maxLength: 50
+        password:
+          type: string
+          format: password
+          minLength: 8
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          format: password
+          minLength: 8
+    Session:
+      type: object
+      required: [access_token, token_type, expires_at, user]
+      properties:
+        access_token:
+          type: string
+          description: Opaque session token; store in the platform's secure storage.
+        token_type:
+          type: string
+          enum: [Bearer]
+        expires_at:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/User'
+    SignalRNegotiation:
+      type: object
+      description: Negotiation response returned by ASP.NET Core SignalR.
+      required: [connectionId, connectionToken, negotiateVersion, availableTransports]
+      properties:
+        connectionId:
+          type: string
+        connectionToken:
+          type: string
+        negotiateVersion:
+          type: integer
+          example: 1
+        availableTransports:
+          type: array
+          items:
+            type: object
+            required: [transport, transferFormats]
+            properties:
+              transport:
+                type: string
+                enum: [WebSockets, ServerSentEvents, LongPolling]
+              transferFormats:
+                type: array
+                items:
+                  type: string
+                  enum: [Text, Binary]
+    User:
+      type: object
+      description: The signed-in user's private profile; do not return this schema for other users.
+      required: [id, email, display_name, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+          format: email
+          description: Only exposed in the signed-in user's own profile and login response.
+        display_name:
+          type: string
+          minLength: 2
+          maxLength: 50
+        created_at:
+          type: string
+          format: date-time
+    UserPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicUser'
+        next_cursor:
+          type: string
+    PublicUser:
+      type: object
+      required: [id, display_name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        display_name:
+          type: string
+          minLength: 2
+          maxLength: 50
+    CreateDirectConversationRequest:
+      type: object
+      required: [user_id]
+      properties:
+        user_id:
+          type: integer
+          format: int64
+          minimum: 1
+    DirectConversation:
+      type: object
+      required: [id, type, participant, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Direct conversation ID; use with /conversations/{conversation_id}/messages.
+        type:
+          type: string
+          enum: [direct]
+        participant:
+          $ref: '#/components/schemas/PublicUser'
+        last_message:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/Message'
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    Conversation:
+      description: A conversation list item. Direct and channel identifiers are separate and may overlap numerically.
+      oneOf:
+        - $ref: '#/components/schemas/DirectConversation'
+        - $ref: '#/components/schemas/ChannelConversation'
+      discriminator:
+        propertyName: type
+        mapping:
+          direct: '#/components/schemas/DirectConversation'
+          channel: '#/components/schemas/ChannelConversation'
+    ChannelConversation:
+      type: object
+      required: [type, channel_id, title, created_at]
+      properties:
+        type:
+          type: string
+          enum: [channel]
+        channel_id:
+          type: integer
+          format: int64
+          description: Use this ID with /channels/{channel_id}/messages.
+        title:
+          type: string
+          description: Channel name.
+        last_message:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/Message'
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    ConversationPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Conversation'
+        next_cursor:
+          type: string
+    CreateChannelRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 40
+        description:
+          type: string
+          maxLength: 500
+    Channel:
+      type: object
+      required: [id, name, description, member_count, is_member, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          minLength: 3
+          maxLength: 40
+        description:
+          type: string
+          nullable: true
+        member_count:
+          type: integer
+          minimum: 1
+        is_member:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    ChannelPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Channel'
+        next_cursor:
+          type: string
+    ChannelMember:
+      type: object
+      required: [user, role, joined_at]
+      properties:
+        user:
+          $ref: '#/components/schemas/PublicUser'
+        role:
+          type: string
+          enum: [owner, member]
+        joined_at:
+          type: string
+          format: date-time
+    AddChannelMemberRequest:
+      type: object
+      required: [user_id]
+      properties:
+        user_id:
+          type: integer
+          format: int64
+          minimum: 1
+    TransferOwnershipRequest:
+      type: object
+      required: [user_id]
+      properties:
+        user_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Must identify an existing member of this channel.
+    SendMessageRequest:
+      type: object
+      required: [client_message_id]
+      anyOf:
+        - required: [content]
+        - required: [file]
+      description: |
+        Send as multipart/form-data. Include a file as binary content when
+        attaching one. At least one of non-whitespace content or file is
+        required. The server validates file content and size; executable files
+        are not allowed. The message and attachment metadata are committed
+        together, and incomplete file writes are cleaned up if the operation
+        fails.
+      properties:
+        client_message_id:
+          type: string
+          format: uuid
+          description: Generate once per message and reuse unchanged for retries.
+        content:
+          type: string
+          maxLength: 4000
+          description: Must contain non-whitespace text unless a file is attached.
+        file:
+          type: string
+          format: binary
+          description: Optional single attachment; maximum 10 MiB.
+    EditMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    Message:
+      type: object
+      required: [id, sender, seq, content, created_at, is_deleted]
+      properties:
+        id:
+          type: integer
+          format: int64
+        sender:
+          $ref: '#/components/schemas/PublicUser'
+        conversation_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: Set for a direct conversation; mutually exclusive with channel_id.
+        channel_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: Set for a channel; mutually exclusive with conversation_id.
+        client_message_id:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+        content:
+          type: string
+          nullable: true
+          maxLength: 4000
+        is_edited:
+          type: boolean
+          default: false
+        is_deleted:
+          type: boolean
+        attachment:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/FileAttachment'
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        edited_at:
+          type: string
+          format: date-time
+          nullable: true
+        deleted_at:
+          type: string
+          format: date-time
+          nullable: true
+    MessagePage:
+      type: object
+      required: [items]
+      description: Items are returned in ascending seq order. The cursor fields indicate how to request the next page in the same direction.
+      properties:
+        items:
+          type: array
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/Message'
+        has_older:
+          type: boolean
+          description: True when more older messages can be fetched with before_seq.
+        next_before_seq:
+          type: integer
+          format: int64
+          nullable: true
+          description: Use as before_seq when has_older is true.
+        has_newer:
+          type: boolean
+          description: True when more newer messages can be fetched with after_seq.
+        next_after_seq:
+          type: integer
+          format: int64
+          nullable: true
+          description: Use as after_seq when has_newer is true.
+    FileAttachment:
+      type: object
+      required: [id, file_name, size_bytes, content_type, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        file_name:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+          maximum: 10485760
+        content_type:
+          type: string
+        download_url:
+          type: string
+          format: uri
+          description: Authenticated API download path; not a public storage URL.
+        created_at:
+          type: string
+          format: date-time
+    Health:
+      type: object
+      required: [status, components]
+      properties:
+        status:
+          type: string
+          enum: [UP, DEGRADED, DOWN]
+        components:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [UP, DOWN]
