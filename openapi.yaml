@@ -9,21 +9,29 @@ info:
     The implementation plan defers email verification, profile editing, private
     channels, channel editing/deletion, reactions, replies, message search,
     presence, read receipts, and push notifications. File attachments are
-    described because the sprint plan lists them as included, but the evaluation
-    summary also lists FR-5.1 as excluded; the team must confirm that scope
-    decision before implementing the file endpoints.
+    included: a message may contain one file up to 10 MiB, sent in the same
+    multipart request as the message text. Attachments are available only to
+    users who currently have access to the conversation or channel.
 
-    Protected REST endpoints use a bearer session token. Use HTTPS in deployed
-    environments. The local development API runs at http://localhost:5000.
+    All REST paths in this document, except /health, are relative to the
+    versioned base URL /api/v1. The SignalR hub is mounted at /hubs/chat outside
+    that REST base path. Use HTTPS in deployed environments. The local
+    development API runs at http://localhost:5000.
 
     Message history is returned in ascending sequence order, 30 items per page.
     Use before_seq to page toward older messages and after_seq to catch up after
     reconnecting. Sending the same client_message_id again is idempotent and
     returns the original message rather than creating a duplicate.
 
-    The SignalR hub delivers MessageCreated, MessageUpdated, and MessageDeleted
-    events to authorized conversation members. REST remains the source of truth
-    for history and reconnect catch-up.
+    The SignalR hub delivers message events to authorized conversation members
+    and conversation-list events to affected users. On every authenticated
+    connection, the server associates the connection with its user; clients do
+    not subscribe to conversation groups. This also applies after reconnect.
+    REST remains the source of truth for history and reconnect catch-up.
+
+    Error codes are stable machine-readable identifiers. The message and
+    details values are user-facing Lithuanian text; clients should branch on
+    error, not parse message text.
 servers:
   - url: http://localhost:5000/api/v1
     description: Local development API; use HTTPS in deployed environments.
@@ -99,7 +107,7 @@ paths:
         '400':
           $ref: '#/components/responses/ValidationError'
         '409':
-          description: Email is already registered.
+          description: Email is already registered (EMAIL_TAKEN).
           content:
             application/json:
               schema:
@@ -144,7 +152,8 @@ paths:
     get:
       tags: [Users]
       operationId: getCurrentUser
-      summary: Get the signed-in user's profile
+      summary: Get the signed-in user's private profile
+      description: This is the only user-profile response that includes the signed-in user's email address.
       responses:
         '200':
           description: Current user.
@@ -160,6 +169,7 @@ paths:
       tags: [Users]
       operationId: searchUsers
       summary: Search users to start a direct conversation
+      description: Search may match a user's email, but email addresses are never returned for other users.
       parameters:
         - name: query
           in: query
@@ -188,6 +198,13 @@ paths:
       tags: [Conversations]
       operationId: listConversations
       summary: List the current user's direct conversations and channel memberships
+      description: |
+        Each item is discriminated by type. For type=direct, id is the direct
+        conversation ID used with /conversations/{conversation_id}/messages.
+        For type=channel, channel_id is the channel ID used with
+        /channels/{channel_id}/messages. Direct conversation IDs and channel
+        IDs come from different tables and may have the same numeric value;
+        never use a channel item's id as a direct conversation ID.
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -280,7 +297,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          description: Channel name is already in use.
+          description: Channel name is already in use (CHANNEL_NAME_TAKEN).
           content:
             application/json:
               schema:
@@ -335,8 +352,8 @@ paths:
       responses:
         '204':
           description: Membership removed.
-        '400':
-          description: The channel owner cannot leave before transferring ownership.
+        '409':
+          description: The channel owner must transfer ownership before leaving (OWNER_MUST_TRANSFER).
           content:
             application/json:
               schema:
@@ -411,8 +428,8 @@ paths:
       responses:
         '204':
           description: Member removed.
-        '400':
-          description: Owner must transfer ownership before leaving or being removed.
+        '409':
+          description: Owner must transfer ownership before leaving or being removed (OWNER_MUST_TRANSFER).
           content:
             application/json:
               schema:
@@ -463,24 +480,29 @@ paths:
       summary: List messages in a direct conversation
       description: |
         Returns up to 30 messages in ascending sequence order. Use before_seq
-        for older history or after_seq to catch up after reconnecting.
+        for older history or after_seq to catch up after reconnecting. Supply
+        at most one cursor. Older pages contain the nearest older messages;
+        catch-up pages contain the earliest newer messages. The response
+        indicates whether another page exists. A client can request an initial
+        latest page without either cursor.
       parameters:
         - name: before_seq
           in: query
-          description: Return messages with a sequence number lower than this value.
+          description: Return the nearest older messages, with sequence numbers lower than this value.
           schema:
             type: integer
             format: int64
             minimum: 1
         - name: after_seq
           in: query
-          description: Return messages with a sequence number greater than this value.
+          description: Return the earliest newer messages, with sequence numbers greater than this value.
           schema:
             type: integer
             format: int64
             minimum: 0
         - name: limit
           in: query
+          description: Maximum number of messages; defaults to 30.
           schema:
             type: integer
             minimum: 1
@@ -503,11 +525,13 @@ paths:
       tags: [Messages]
       operationId: sendDirectMessage
       summary: Send a message to a direct conversation
-      description: Retrying with the same sender and client_message_id returns the original message without rebroadcasting it.
+      description: |
+        Retrying with the same sender and client_message_id returns the original
+        message without creating another message or rebroadcasting it.
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
               $ref: '#/components/schemas/SendMessageRequest'
       responses:
@@ -531,6 +555,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          description: The attached file exceeds the 10 MiB limit (FILE_TOO_LARGE).
+        '415':
+          description: The attached file type is not allowed (UNSUPPORTED_FILE_TYPE).
 
   /channels/{channel_id}/messages:
     parameters:
@@ -539,24 +567,31 @@ paths:
       tags: [Messages]
       operationId: listChannelMessages
       summary: List messages in a channel
-      description: Returns up to 30 messages in ascending sequence order.
+      description: |
+        Returns up to 30 messages in ascending sequence order. Use before_seq
+        for older history or after_seq to catch up after reconnecting. Supply
+        at most one cursor. Older pages contain the nearest older messages;
+        catch-up pages contain the earliest newer messages. The response
+        indicates whether another page exists. A client can request an initial
+        latest page without either cursor.
       parameters:
         - name: before_seq
           in: query
-          description: Return messages with a sequence number lower than this value.
+          description: Return the nearest older messages, with sequence numbers lower than this value.
           schema:
             type: integer
             format: int64
             minimum: 1
         - name: after_seq
           in: query
-          description: Return messages with a sequence number greater than this value.
+          description: Return the earliest newer messages, with sequence numbers greater than this value.
           schema:
             type: integer
             format: int64
             minimum: 0
         - name: limit
           in: query
+          description: Maximum number of messages; defaults to 30.
           schema:
             type: integer
             minimum: 1
@@ -579,11 +614,13 @@ paths:
       tags: [Messages]
       operationId: sendChannelMessage
       summary: Send a message to a channel
-      description: Retrying with the same sender and client_message_id returns the original message without rebroadcasting it.
+      description: |
+        Retrying with the same sender and client_message_id returns the original
+        message without creating another message or rebroadcasting it.
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
               $ref: '#/components/schemas/SendMessageRequest'
       responses:
@@ -607,6 +644,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          description: The attached file exceeds the 10 MiB limit (FILE_TOO_LARGE).
+        '415':
+          description: The attached file type is not allowed (UNSUPPORTED_FILE_TYPE).
 
   /messages/{message_id}:
     parameters:
@@ -615,6 +656,10 @@ paths:
       tags: [Messages]
       operationId: editMessage
       summary: Edit a message authored by the current user
+      description: |
+        Editing a deleted message is rejected with 409 MESSAGE_DELETED.
+        Concurrent edits to a live message use last-write-wins; deletion
+        always takes precedence over a later edit.
       requestBody:
         required: true
         content:
@@ -636,6 +681,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: The message has already been deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     delete:
       tags: [Messages]
       operationId: deleteMessage
@@ -650,46 +701,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-
-  /messages/{message_id}/attachment:
-    parameters:
-      - $ref: '#/components/parameters/MessageId'
-    post:
-      tags: [Files]
-      operationId: uploadMessageAttachment
-      summary: Attach one file to a message
-      description: |
-        Planned MVP behavior: one file per message, maximum 10 MiB. Executable
-        files are rejected. Only conversation participants can upload or
-        download the attachment.
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              required: [file]
-              properties:
-                file:
-                  type: string
-                  format: binary
-      responses:
-        '201':
-          description: Attachment stored.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FileAttachment'
-        '400':
-          $ref: '#/components/responses/ValidationError'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '413':
-          description: File exceeds the configured size limit.
 
   /files/{file_id}/download:
     parameters:
@@ -727,17 +738,23 @@ paths:
         client explicitly skips negotiation. Authentication and membership
         checks are required before events are enabled.
 
+        The server automatically associates each authenticated connection with
+        the signed-in user's SignalR target. No JoinConversation or JoinChannel
+        invocation is required: the server routes each event only to the
+        affected members. After reconnect, the new connection is associated
+        with the same user automatically.
+
         Server-to-client methods:
+        - `ConversationCreated(conversation)`: a direct conversation was created, or the user joined/was added to a channel; sent to each affected user so their conversation list can update.
+        - `ConversationUpdated(conversation)`: the latest-message summary changed; sent to current conversation members.
         - `MessageCreated(message)`: a new message was persisted.
         - `MessageUpdated(message)`: a message was edited.
-        - `MessageDeleted(message_id, conversation_id, channel_id, seq)`: a message was deleted.
-
-        Client-to-server methods:
-        - `JoinConversation(conversation_id)`: join a direct conversation after server-side membership validation.
-        - `JoinChannel(channel_id)`: join a channel after server-side membership validation.
+        - `MessageDeleted(message)`: a message was deleted; the same Message shape is used, with `content: null` and `is_deleted: true`.
 
         After reconnecting, fetch messages missed while offline with the relevant
-        REST history endpoint and `after_seq`.
+        REST history endpoint and `after_seq`. Use the direct conversation's
+        `id` with its REST path, and the channel's `channel_id` with its REST
+        path.
       x-signalr-hub: true
       responses:
         '101':
@@ -835,19 +852,19 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Unauthorized:
-      description: Authentication is required or the session is invalid.
+      description: Authentication is required or the session is invalid (UNAUTHORIZED or SESSION_EXPIRED).
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
     Forbidden:
-      description: The user is authenticated but lacks permission.
+      description: The user is authenticated but lacks permission (FORBIDDEN or NOT_A_MEMBER).
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
     NotFound:
-      description: The resource does not exist or is not visible to the caller.
+      description: The resource does not exist or is not visible to the caller (NOT_FOUND).
       content:
         application/json:
           schema:
@@ -858,15 +875,47 @@ components:
       required: [error, message]
       properties:
         error:
-          type: string
-          example: VALIDATION_ERROR
+          $ref: '#/components/schemas/ErrorCode'
         message:
           type: string
-          example: The request contains invalid data.
+          description: User-facing message in Lithuanian. Clients must not parse this text.
+          example: Pateikti duomenys neteisingi.
         details:
           type: object
+          description: Optional map of request field names to Lithuanian validation messages.
           additionalProperties:
             type: string
+    ErrorCode:
+      type: string
+      description: Stable error identifier for client-side handling.
+      enum:
+        - VALIDATION_ERROR
+        - EMAIL_TAKEN
+        - INVALID_CREDENTIALS
+        - SESSION_EXPIRED
+        - UNAUTHORIZED
+        - FORBIDDEN
+        - NOT_FOUND
+        - CHANNEL_NAME_TAKEN
+        - NOT_A_MEMBER
+        - OWNER_MUST_TRANSFER
+        - MESSAGE_DELETED
+        - FILE_TOO_LARGE
+        - UNSUPPORTED_FILE_TYPE
+      x-enumDescriptions:
+        VALIDATION_ERROR: Request fields failed validation.
+        EMAIL_TAKEN: Email address is already registered.
+        INVALID_CREDENTIALS: Email or password is incorrect.
+        SESSION_EXPIRED: Session has expired or was revoked.
+        UNAUTHORIZED: Authentication is missing or invalid.
+        FORBIDDEN: User is not allowed to perform this action.
+        NOT_FOUND: Resource does not exist or is not visible.
+        CHANNEL_NAME_TAKEN: Channel name is already in use.
+        NOT_A_MEMBER: User is not a member of this channel.
+        OWNER_MUST_TRANSFER: Channel owner must transfer ownership first.
+        MESSAGE_DELETED: Deleted messages cannot be edited.
+        FILE_TOO_LARGE: Attachment exceeds the maximum allowed size.
+        UNSUPPORTED_FILE_TYPE: Attachment file type is not allowed.
     RegisterRequest:
       type: object
       required: [email, display_name, password]
@@ -883,7 +932,6 @@ components:
           type: string
           format: password
           minLength: 8
-          pattern: '^(?=.*[A-Za-z])(?=.*[0-9]).{8,}$'
     LoginRequest:
       type: object
       required: [email, password]
@@ -939,6 +987,7 @@ components:
                   enum: [Text, Binary]
     User:
       type: object
+      description: The signed-in user's private profile; do not return this schema for other users.
       required: [id, email, display_name, created_at]
       properties:
         id:
@@ -947,6 +996,7 @@ components:
         email:
           type: string
           format: email
+          description: Only exposed in the signed-in user's own profile and login response.
         display_name:
           type: string
           minLength: 2
@@ -961,9 +1011,20 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/User'
+            $ref: '#/components/schemas/PublicUser'
         next_cursor:
           type: string
+    PublicUser:
+      type: object
+      required: [id, display_name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        display_name:
+          type: string
+          minLength: 2
+          maxLength: 50
     CreateDirectConversationRequest:
       type: object
       required: [user_id]
@@ -979,11 +1040,12 @@ components:
         id:
           type: integer
           format: int64
+          description: Direct conversation ID; use with /conversations/{conversation_id}/messages.
         type:
           type: string
           enum: [direct]
         participant:
-          $ref: '#/components/schemas/User'
+          $ref: '#/components/schemas/PublicUser'
         last_message:
           type: object
           allOf:
@@ -993,22 +1055,29 @@ components:
           type: string
           format: date-time
     Conversation:
+      description: A conversation list item. Direct and channel identifiers are separate and may overlap numerically.
+      oneOf:
+        - $ref: '#/components/schemas/DirectConversation'
+        - $ref: '#/components/schemas/ChannelConversation'
+      discriminator:
+        propertyName: type
+        mapping:
+          direct: '#/components/schemas/DirectConversation'
+          channel: '#/components/schemas/ChannelConversation'
+    ChannelConversation:
       type: object
-      required: [id, type, title, created_at]
+      required: [type, channel_id, title, created_at]
       properties:
-        id:
-          type: integer
-          format: int64
         type:
           type: string
-          enum: [direct, channel]
-        title:
-          type: string
-          description: Other participant's display name for direct chats, channel name for channels.
+          enum: [channel]
         channel_id:
           type: integer
           format: int64
-          nullable: true
+          description: Use this ID with /channels/{channel_id}/messages.
+        title:
+          type: string
+          description: Channel name.
         last_message:
           type: object
           allOf:
@@ -1075,7 +1144,7 @@ components:
       required: [user, role, joined_at]
       properties:
         user:
-          $ref: '#/components/schemas/User'
+          $ref: '#/components/schemas/PublicUser'
         role:
           type: string
           enum: [owner, member]
@@ -1102,6 +1171,16 @@ components:
     SendMessageRequest:
       type: object
       required: [client_message_id]
+      anyOf:
+        - required: [content]
+        - required: [file]
+      description: |
+        Send as multipart/form-data. Include a file as binary content when
+        attaching one. At least one of non-whitespace content or file is
+        required. The server validates file content and size; executable files
+        are not allowed. The message and attachment metadata are committed
+        together, and incomplete file writes are cleaned up if the operation
+        fails.
       properties:
         client_message_id:
           type: string
@@ -1111,11 +1190,10 @@ components:
           type: string
           maxLength: 4000
           description: Must contain non-whitespace text unless a file is attached.
-        attachment_id:
-          type: integer
-          format: int64
-          nullable: true
-          description: Optional uploaded attachment; subject to the team's decision on FR-5.1.
+        file:
+          type: string
+          format: binary
+          description: Optional single attachment; maximum 10 MiB.
     EditMessageRequest:
       type: object
       required: [content]
@@ -1132,15 +1210,17 @@ components:
           type: integer
           format: int64
         sender:
-          $ref: '#/components/schemas/User'
+          $ref: '#/components/schemas/PublicUser'
         conversation_id:
           type: integer
           format: int64
           nullable: true
+          description: Set for a direct conversation; mutually exclusive with channel_id.
         channel_id:
           type: integer
           format: int64
           nullable: true
+          description: Set for a channel; mutually exclusive with conversation_id.
         client_message_id:
           type: string
           format: uuid
@@ -1176,6 +1256,7 @@ components:
     MessagePage:
       type: object
       required: [items]
+      description: Items are returned in ascending seq order. The cursor fields indicate how to request the next page in the same direction.
       properties:
         items:
           type: array
@@ -1184,10 +1265,20 @@ components:
             $ref: '#/components/schemas/Message'
         has_older:
           type: boolean
+          description: True when more older messages can be fetched with before_seq.
         next_before_seq:
           type: integer
           format: int64
           nullable: true
+          description: Use as before_seq when has_older is true.
+        has_newer:
+          type: boolean
+          description: True when more newer messages can be fetched with after_seq.
+        next_after_seq:
+          type: integer
+          format: int64
+          nullable: true
+          description: Use as after_seq when has_newer is true.
     FileAttachment:
       type: object
       required: [id, file_name, size_bytes, content_type, created_at]
