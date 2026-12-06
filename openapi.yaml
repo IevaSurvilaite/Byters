@@ -86,10 +86,8 @@ paths:
       operationId: register
       summary: Register a user
       description: |
-        MVP registration does not send an email-verification message. The
-        account can sign in after successful registration. This is a deliberate
-        implementation-plan scope choice; revise if email verification becomes
-        part of the agreed MVP.
+        Creates an unverified account and emails a one-time verification link.
+        Email comparison is case-insensitive. The link expires after 24 hours.
       security: []
       requestBody:
         required: true
@@ -98,20 +96,24 @@ paths:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
-        '201':
-          description: Account created.
+        '202':
+          description: Account created; the user must verify the email before signing in.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/RegistrationResponse'
         '400':
-          $ref: '#/components/responses/ValidationError'
-        '409':
-          description: Email is already registered (EMAIL_TAKEN).
+          description: Request validation failed.
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Email is already registered.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
   /auth/login:
     post:
@@ -133,9 +135,79 @@ paths:
               schema:
                 $ref: '#/components/schemas/Session'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Request validation failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Email or password is incorrect.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Email address is not verified; request a verification email.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /auth/verify-email:
+    get:
+      tags: [Authentication]
+      operationId: verifyEmail
+      summary: Verify an email address
+      security: []
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Email address verified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationResponse'
+        '400':
+          description: The link is invalid, expired, or already used.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /auth/resend-verification:
+    post:
+      tags: [Authentication]
+      operationId: resendVerificationEmail
+      summary: Request another verification email
+      description: |
+        Returns the same response whether or not an eligible account exists.
+        Sending is limited to one email every 60 seconds and five attempts per
+        account in 24 hours by default.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendVerificationRequest'
+      responses:
+        '202':
+          description: Request accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationResponse'
+        '400':
+          description: Request validation failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
   /auth/logout:
     post:
@@ -146,7 +218,11 @@ paths:
         '204':
           description: Session revoked.
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Session is missing or invalid.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
   /users/me:
     get:
@@ -922,8 +998,8 @@ components:
       properties:
         email:
           type: string
-          format: email
           maxLength: 254
+          description: Exactly one @, a non-empty local part, a dotted domain, and no whitespace.
         display_name:
           type: string
           minLength: 2
@@ -938,12 +1014,53 @@ components:
       properties:
         email:
           type: string
-          format: email
           maxLength: 254
         password:
           type: string
           format: password
           minLength: 8
+    ResendVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+    RegistrationResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    VerificationResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    Problem:
+      type: object
+      required: [title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        canResendVerificationEmail:
+          type: boolean
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
     Session:
       type: object
       required: [access_token, token_type, expires_at, user]

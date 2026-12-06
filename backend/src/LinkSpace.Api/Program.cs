@@ -1,5 +1,7 @@
+using LinkSpace.Api.Auth;
 using LinkSpace.Api.Data;
 using LinkSpace.Api.Hubs;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -19,10 +21,35 @@ if (allowedOrigins.Length == 0)
     throw new InvalidOperationException("Configure at least one CORS origin in AllowedOrigins.");
 }
 
-builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options
+        .UseNpgsql(connectionString)
+        .EnableDetailedErrors()
+        .LogTo(Console.WriteLine, LogLevel.Warning));
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 builder.Services.AddOpenApi();
+builder.Services.AddValidation();
+builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
+builder.Services.AddOptions<AuthOptions>()
+    .Bind(builder.Configuration.GetSection("Auth"))
+    .Validate(options =>
+            Uri.TryCreate(options.EmailVerificationBaseUrl, UriKind.Absolute, out var link) &&
+            (link.Scheme == Uri.UriSchemeHttp || link.Scheme == Uri.UriSchemeHttps),
+        "Auth:EmailVerificationBaseUrl must be an absolute HTTP or HTTPS URL.")
+    .Validate(options =>
+            options.VerificationResendCooldownSeconds >= 0 &&
+            options.VerificationResendMaxPerDay > 0 &&
+            options.SessionLifetimeDays > 0,
+        "Authentication lifetimes and resend limits must be positive.")
+    .ValidateOnStart();
+builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Email:Smtp"));
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+builder.Services
+    .AddAuthentication("Session")
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>("Session", _ => { });
+builder.Services.AddAuthorization();
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(allowedOrigins)
         .AllowAnyHeader()
@@ -31,7 +58,27 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 
 var app = builder.Build();
 
+try
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+    await db.Database.CanConnectAsync();
+
+    Console.WriteLine("DATABASE CONNECTION SUCCESSFUL!");
+}
+catch (Exception ex)
+{
+    Console.WriteLine("DATABASE CONNECTION FAILED!");
+    Console.WriteLine(ex.ToString());
+}
+
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
@@ -43,13 +90,19 @@ app.MapHealthChecks("/health", new HealthCheckOptions
     ResponseWriter = (context, report) =>
         context.Response.WriteAsJsonAsync(new
         {
-            status = report.Status == HealthStatus.Healthy ? "UP" : "DOWN",
+            status = report.Status.ToString(),
             components = report.Entries.ToDictionary(
                 entry => entry.Key,
-                entry => entry.Value.Status == HealthStatus.Healthy ? "UP" : "DOWN")
+                entry => new
+                {
+                    status = entry.Value.Status.ToString(),
+                    error = entry.Value.Exception?.Message
+                })
         })
 });
-app.MapHub<ChatHub>("/hubs/chat");
+
+app.MapAuthEndpoints();
+app.MapHub<ChatHub>("/hubs/chat").RequireAuthorization();
 
 app.Run();
 

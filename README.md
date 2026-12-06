@@ -7,8 +7,6 @@ This repository contains the initial basic project structure for the LinkSpace m
 - `docker-compose.yml` — local PostgreSQL for development.
 - `openapi.yaml` — LinkSpace MVP API contract for REST endpoints and SignalR events.
 
-The starter does not yet implement registration, authorization, conversations, message operations, or file upload. The SignalR hub is intentionally only a connection endpoint; add authentication and conversation membership authorization before broadcasting any data or exposing it outside local development.
-
 ## Install tools
 
 Install these on your development computer:
@@ -112,11 +110,12 @@ Run these commands from the repository root in PowerShell.
 
    ```powershell
    $env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=5433;Database=linkspace;Username=linkspace;Password=YOUR_LOCAL_DB_PASSWORD"
+   dotnet user-secrets set "Email:Smtp:Password" "YOUR_EMAIL_APP_PASSWORD" --project backend/src/LinkSpace.Api
    dotnet ef database update --project backend/src/LinkSpace.Api --startup-project backend/src/LinkSpace.Api
    dotnet run --project backend/src/LinkSpace.Api --urls http://0.0.0.0:5000
    ```
 
-   Replace the password placeholder with the same value as `POSTGRES_PASSWORD` in `.env`. Keep this PowerShell window open while running the API. Its health check is at `http://localhost:5000/health`; the development OpenAPI document is at `http://localhost:5000/openapi/v1.json`.
+   Replace the database password placeholder with the same value as `POSTGRES_PASSWORD` in `.env`. Set `YOUR_EMAIL_APP_PASSWORD` to the app password for the configured SMTP account. Keep this PowerShell window open while running the API. Its health check is at `http://localhost:5000/health`; the development OpenAPI document is at `http://localhost:5000/openapi/v1.json`.
 
 4. In a second PowerShell window, copy the mobile environment template and edit it:
 
@@ -159,11 +158,12 @@ Run these commands from the repository root in PowerShell.
 
    ```bash
    export ConnectionStrings__DefaultConnection='Host=localhost;Port=5433;Database=linkspace;Username=linkspace;Password=YOUR_LOCAL_DB_PASSWORD'
+   dotnet user-secrets set "Email:Smtp:Password" "YOUR_EMAIL_APP_PASSWORD" --project backend/src/LinkSpace.Api
    dotnet ef database update --project backend/src/LinkSpace.Api --startup-project backend/src/LinkSpace.Api
    dotnet run --project backend/src/LinkSpace.Api --urls http://0.0.0.0:5000
    ```
 
-   Substitute the password used in `.env`. The API health check is at `http://localhost:5000/health`; the development OpenAPI document is at `http://localhost:5000/openapi/v1.json`.
+   Substitute the database password used in `.env`. Set `YOUR_EMAIL_APP_PASSWORD` to the app password for the configured SMTP account. The `dotnet user-secrets` value stays on your development computer and must not be committed. The API health check is at `http://localhost:5000/health`; the development OpenAPI document is at `http://localhost:5000/openapi/v1.json`.
 
 4. Find the computer's Wi-Fi LAN address (for example, `ip addr` on Linux). Copy the mobile environment template, edit the address, then install and start the app:
 
