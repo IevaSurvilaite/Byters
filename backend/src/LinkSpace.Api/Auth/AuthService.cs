@@ -93,6 +93,20 @@ public sealed class AuthService(
             await CreateSessionAsync(user, cancellationToken));
     }
 
+    public async Task<AuthenticatedUserResponse?> GetUserAsync(
+        long userId,
+        CancellationToken cancellationToken)
+    {
+        return await db.Users.AsNoTracking()
+            .Where(user => user.Id == userId)
+            .Select(user => new AuthenticatedUserResponse(
+                user.Id,
+                user.Email,
+                user.DisplayName,
+                user.CreatedAt))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<LoginResponse?> ConfirmEmailAsync(
         string token,
         CancellationToken cancellationToken)

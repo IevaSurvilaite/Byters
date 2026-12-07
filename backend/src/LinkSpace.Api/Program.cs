@@ -1,6 +1,7 @@
 using LinkSpace.Api.Auth;
 using LinkSpace.Api.Data;
 using LinkSpace.Api.Hubs;
+using LinkSpace.Api.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
@@ -102,6 +103,7 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 });
 
 app.MapAuthEndpoints();
+app.MapUserEndpoints();
 app.MapHub<ChatHub>("/hubs/chat").RequireAuthorization();
 
 app.Run();
