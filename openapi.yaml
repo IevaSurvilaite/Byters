@@ -167,11 +167,11 @@ paths:
             type: string
       responses:
         '200':
-          description: Email address verified.
+          description: Email address verified and a session created.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VerificationResponse'
+                $ref: '#/components/schemas/Session'
         '400':
           description: The link is invalid, expired, or already used.
           content:
@@ -1027,12 +1027,6 @@ components:
           type: string
           maxLength: 254
     RegistrationResponse:
-      type: object
-      required: [message]
-      properties:
-        message:
-          type: string
-    VerificationResponse:
       type: object
       required: [message]
       properties:
