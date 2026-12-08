@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import * as api from "../api/client";
+import { api, setAccessToken, setUnauthorizedHandler } from "../api";
 import type { RegisterRequest, Session } from "../api/types";
 import { clearSession, loadSession, saveSession } from "./sessionStorage";
 
@@ -16,9 +16,9 @@ type AuthStatus = "loading" | "signedOut" | "signedIn";
 interface AuthContextValue {
   status: AuthStatus;
   session: Session | null;
+  sessionExpired: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (data: RegisterRequest) => Promise<void>;
-  signIn: (session: Session) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -27,6 +27,13 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [session, setSession] = useState<Session | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+
+  const applySession = useCallback((newSession: Session | null) => {
+    setAccessToken(newSession?.access_token ?? null);
+    setSession(newSession);
+    setStatus(newSession ? "signedIn" : "signedOut");
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,30 +41,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loadSession()
       .catch(() => null)
       .then((stored) => {
-        if (cancelled) {
-          return;
+        if (!cancelled) {
+          applySession(stored);
         }
-        setSession(stored);
-        setStatus(stored ? "signedIn" : "signedOut");
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applySession]);
 
-  const signIn = useCallback(async (newSession: Session) => {
-    await saveSession(newSession);
-    setSession(newSession);
-    setStatus("signedIn");
-  }, []);
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      void clearSession();
+      applySession(null);
+      setSessionExpired(true);
+    });
+
+    return () => setUnauthorizedHandler(null);
+  }, [applySession]);
 
   const login = useCallback(
     async (email: string, password: string) => {
       const newSession = await api.login({ email: email.trim(), password });
-      await signIn(newSession);
+      await saveSession(newSession);
+      setSessionExpired(false);
+      applySession(newSession);
     },
-    [signIn],
+    [applySession],
   );
 
   const register = useCallback(
@@ -74,18 +85,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    const token = session?.access_token;
-    if (token) {
-      api.logout(token).catch(() => undefined);
-    }
+    api.logout().catch(() => undefined);
     await clearSession();
-    setSession(null);
-    setStatus("signedOut");
-  }, [session]);
+    setSessionExpired(false);
+    applySession(null);
+  }, [applySession]);
 
   const value = useMemo(
-    () => ({ status, session, login, register, signIn, signOut }),
-    [status, session, login, register, signIn, signOut],
+    () => ({ status, session, sessionExpired, login, register, signOut }),
+    [status, session, sessionExpired, login, register, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

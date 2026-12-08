@@ -1,15 +1,31 @@
+import { ApiError } from "./apiError";
+import type { ChatApi, ConversationRef } from "./chatApi";
 import type {
   ApiErrorBody,
-  ErrorCode,
-  LoginRequest,
-  RegisterRequest,
+  ConversationPage,
+  DirectConversation,
+  Message,
+  MessagePage,
+  SendMessageRequest,
   Session,
   User,
+  UserPage,
 } from "./types";
 
 const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
 const API_PREFIX = "/api/v1";
 const REQUEST_TIMEOUT_MS = 15000;
+
+let accessToken: string | null = null;
+let onUnauthorized: (() => void) | null = null;
+
+export function setAccessToken(token: string | null): void {
+  accessToken = token;
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
 
 export function getApiBaseUrl(): string {
   if (!configuredApiUrl) {
@@ -21,40 +37,30 @@ export function getApiBaseUrl(): string {
   return configuredApiUrl.replace(/\/+$/, "");
 }
 
-export type ApiErrorKind = "network" | "timeout" | "server";
-
-export class ApiError extends Error {
-  readonly kind: ApiErrorKind;
-  readonly status?: number;
-  readonly code?: ErrorCode;
-  readonly details?: Record<string, string>;
-
-  constructor(
-    kind: ApiErrorKind,
-    message: string,
-    options: {
-      status?: number;
-      code?: ErrorCode;
-      details?: Record<string, string>;
-    } = {},
-  ) {
-    super(message);
-    this.name = "ApiError";
-    this.kind = kind;
-    this.status = options.status;
-    this.code = options.code;
-    this.details = options.details;
-  }
-}
-
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
-  token?: string;
+  query?: Record<string, string | number | undefined>;
+  authenticated?: boolean;
+}
+
+function buildQuery(query: RequestOptions["query"]): string {
+  if (!query) {
+    return "";
+  }
+
+  const parts = Object.entries(query)
+    .filter(([, value]) => value !== undefined && value !== "")
+    .map(
+      ([key, value]) =>
+        `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`,
+    );
+
+  return parts.length > 0 ? `?${parts.join("&")}` : "";
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = "GET", body, token } = options;
+  const { method = "GET", body, query, authenticated = true } = options;
   const headers: Record<string, string> = { Accept: "application/json" };
   let payload: BodyInit | undefined;
 
@@ -65,8 +71,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     payload = JSON.stringify(body);
   }
 
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+  if (authenticated && accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
   }
 
   const controller = new AbortController();
@@ -74,12 +80,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   let response: Response;
   try {
-    response = await fetch(`${getApiBaseUrl()}${API_PREFIX}${path}`, {
-      method,
-      headers,
-      body: payload,
-      signal: controller.signal,
-    });
+    response = await fetch(
+      `${getApiBaseUrl()}${API_PREFIX}${path}${buildQuery(query)}`,
+      { method, headers, body: payload, signal: controller.signal },
+    );
   } catch (error) {
     if (controller.signal.aborted) {
       throw new ApiError("timeout", "Request timed out.");
@@ -101,15 +105,16 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   if (!response.ok) {
     const errorBody = isApiErrorBody(data) ? data : undefined;
-    throw new ApiError(
-      "server",
-      errorBody?.message ?? `HTTP ${response.status}`,
-      {
-        status: response.status,
-        code: errorBody?.error,
-        details: errorBody?.details,
-      },
-    );
+
+    if (response.status === 401 && authenticated && accessToken) {
+      onUnauthorized?.();
+    }
+
+    throw new ApiError("server", errorBody?.message ?? `HTTP ${response.status}`, {
+      status: response.status,
+      code: errorBody?.error,
+      details: errorBody?.details,
+    });
   }
 
   return data as T;
@@ -132,6 +137,12 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
   );
 }
 
+function messagesPath(conversation: ConversationRef): string {
+  return conversation.type === "direct"
+    ? `/conversations/${conversation.id}/messages`
+    : `/channels/${conversation.id}/messages`;
+}
+
 export async function checkApiHealth(): Promise<void> {
   const response = await fetch(`${getApiBaseUrl()}/health`);
   if (!response.ok) {
@@ -139,14 +150,50 @@ export async function checkApiHealth(): Promise<void> {
   }
 }
 
-export function login(body: LoginRequest): Promise<Session> {
-  return request<Session>("/auth/login", { method: "POST", body });
-}
+export const httpApi: ChatApi = {
+  login: (body) =>
+    request<Session>("/auth/login", { method: "POST", body, authenticated: false }),
 
-export function register(body: RegisterRequest): Promise<User> {
-  return request<User>("/auth/register", { method: "POST", body });
-}
+  register: (body) =>
+    request<User>("/auth/register", { method: "POST", body, authenticated: false }),
 
-export function logout(token: string): Promise<void> {
-  return request<void>("/auth/logout", { method: "POST", token });
-}
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
+
+  getConversations: (cursor) =>
+    request<ConversationPage>("/conversations", { query: { cursor } }),
+
+  searchUsers: (query) => request<UserPage>("/users", { query: { query } }),
+
+  createDirectConversation: (userId) =>
+    request<DirectConversation>("/conversations/direct", {
+      method: "POST",
+      body: { user_id: userId },
+    }),
+
+  getMessages: (conversation, query = {}) =>
+    request<MessagePage>(messagesPath(conversation), {
+      query: {
+        before_seq: query.before_seq,
+        after_seq: query.after_seq,
+        limit: query.limit,
+      },
+    }),
+
+  sendMessage: (conversation, body: SendMessageRequest) => {
+    const form = new FormData();
+    form.append("client_message_id", body.client_message_id);
+    if (body.content !== undefined) {
+      form.append("content", body.content);
+    }
+    if (body.file) {
+      form.append("file", body.file as unknown as Blob);
+    }
+    return request<Message>(messagesPath(conversation), { method: "POST", body: form });
+  },
+
+  editMessage: (messageId, content) =>
+    request<Message>(`/messages/${messageId}`, { method: "PATCH", body: { content } }),
+
+  deleteMessage: (messageId) =>
+    request<void>(`/messages/${messageId}`, { method: "DELETE" }),
+};

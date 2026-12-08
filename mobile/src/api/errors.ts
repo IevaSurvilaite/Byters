@@ -1,4 +1,4 @@
-import { ApiError } from "./client";
+import { ApiError } from "./apiError";
 import type { ErrorCode } from "./types";
 
 const messagesByCode: Record<ErrorCode, string> = {

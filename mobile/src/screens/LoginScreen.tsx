@@ -5,6 +5,7 @@ import type { AuthStackParamList } from "../navigation/RootNavigator";
 import { useAuth } from "../auth/AuthContext";
 import { validateEmail, validatePassword } from "../auth/validation";
 import { getErrorMessage, getFieldErrors } from "../api/errors";
+import { isMockApi } from "../api";
 import { AuthLayout } from "../components/AuthLayout";
 import { FormError } from "../components/FormError";
 import { PrimaryButton } from "../components/PrimaryButton";
@@ -19,7 +20,7 @@ interface FieldErrors {
 }
 
 export function LoginScreen({ navigation }: Props) {
-  const { login, signIn } = useAuth();
+  const { login, sessionExpired } = useAuth();
   const passwordRef = useRef<TextInputHandle>(null);
 
   const [email, setEmail] = useState("");
@@ -50,22 +51,14 @@ export function LoginScreen({ navigation }: Props) {
     }
   };
 
-  const signInForTesting = () =>
-    signIn({
-      access_token: "dev-token",
-      token_type: "Bearer",
-      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      user: {
-        id: 1,
-        email: "test@linkspace.lt",
-        display_name: "Testas",
-        created_at: new Date().toISOString(),
-      },
-    });
-
   return (
     <AuthLayout title="Prisijungimas">
-      <FormError message={formError} />
+      <FormError
+        message={
+          formError ??
+          (sessionExpired ? "Sesija baigėsi. Prisijunk iš naujo." : undefined)
+        }
+      />
 
       <TextField
         label="El. paštas"
@@ -118,14 +111,10 @@ export function LoginScreen({ navigation }: Props) {
         <Text style={styles.linkText}>Neturi paskyros? Registruokis</Text>
       </Pressable>
 
-      {__DEV__ && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void signInForTesting()}
-          style={styles.linkButton}
-        >
-          <Text style={styles.devText}>Bandomasis prisijungimas (be serverio)</Text>
-        </Pressable>
+      {isMockApi && (
+        <Text style={styles.mockNote}>
+          Bandomasis režimas be serverio: tinka bet koks el. paštas ir slaptažodis.
+        </Text>
       )}
     </AuthLayout>
   );
@@ -142,8 +131,9 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: "600",
   },
-  devText: {
+  mockNote: {
+    marginTop: 16,
     color: colors.muted,
-    textDecorationLine: "underline",
+    textAlign: "center",
   },
 });
