@@ -8,5 +8,6 @@
 **/.expo/
 **/dist/
 **/*.tsbuildinfo
+**/coverage.cobertura.xml
 *.user
 *.suo
