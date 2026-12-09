@@ -29,7 +29,6 @@ builder.Services.AddDbContext<AppDbContext>(options =>
         .LogTo(Console.WriteLine, LogLevel.Warning));
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 builder.Services.AddOpenApi();
-builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
 builder.Services.AddOptions<AuthOptions>()

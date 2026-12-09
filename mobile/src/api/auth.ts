@@ -28,18 +28,18 @@ export interface RegistrationResponse {
   message: string;
 }
 
-export interface ApiProblemDetails {
-  title?: string;
-  detail?: string;
-  canResendVerificationEmail?: boolean;
-  errors?: Record<string, string[]>;
+interface ApiErrorResponse {
+  error?: string;
+  message?: string;
+  details?: Record<string, string>;
 }
 
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly details?: ApiProblemDetails,
+    public readonly errorCode: string,
+    public readonly details?: Record<string, string>,
   ) {
     super(message);
     this.name = "ApiError";
@@ -74,10 +74,10 @@ async function request<T>(
 
   if (!response.ok) {
     const body = await response.text();
-    let problem: ApiProblemDetails | undefined;
+    let apiError: ApiErrorResponse | undefined;
     if (body) {
       try {
-        problem = JSON.parse(body) as ApiProblemDetails;
+        apiError = JSON.parse(body) as ApiErrorResponse;
       } catch (error) {
         if (!(error instanceof SyntaxError)) {
           throw error;
@@ -85,9 +85,10 @@ async function request<T>(
       }
     }
     throw new ApiError(
-      problem?.detail ?? problem?.title ?? `Request failed with HTTP ${response.status}.`,
+      apiError?.message ?? `Request failed with HTTP ${response.status}.`,
       response.status,
-      problem,
+      apiError?.error ?? "UNKNOWN_ERROR",
+      apiError?.details,
     );
   }
 

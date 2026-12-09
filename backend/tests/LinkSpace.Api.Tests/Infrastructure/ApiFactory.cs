@@ -19,7 +19,6 @@ public sealed class ApiFactory : IAsyncLifetime
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddProblemDetails();
-        builder.Services.AddValidation();
         builder.Services.AddSingleton<FakeAuthService>();
         builder.Services.AddSingleton<IAuthService>(provider =>
             provider.GetRequiredService<FakeAuthService>());

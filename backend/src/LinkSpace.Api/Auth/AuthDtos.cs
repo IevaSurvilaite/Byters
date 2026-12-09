@@ -7,31 +7,31 @@ namespace LinkSpace.Api.Auth;
 public sealed record RegisterRequest
 {
     [Required, StringLength(254)]
-    public required string Email { get; init; }
+    public string Email { get; init; } = string.Empty;
 
     [Required, StringLength(50, MinimumLength = 2)]
     [JsonPropertyName("display_name")]
-    public required string DisplayName { get; init; }
+    public string DisplayName { get; init; } = string.Empty;
 
     [Required, MinLength(8)]
-    public required string Password { get; init; }
+    public string Password { get; init; } = string.Empty;
 }
 
 /// <summary>Payload for signing in to a verified account.</summary>
 public sealed record LoginRequest
 {
     [Required, StringLength(254)]
-    public required string Email { get; init; }
+    public string Email { get; init; } = string.Empty;
 
     [Required, MinLength(8)]
-    public required string Password { get; init; }
+    public string Password { get; init; } = string.Empty;
 }
 
 /// <summary>Payload for requesting a new verification email.</summary>
 public sealed record ResendVerificationRequest
 {
     [Required, StringLength(254)]
-    public required string Email { get; init; }
+    public string Email { get; init; } = string.Empty;
 }
 
 /// <summary>Confirms that registration has started and an email was sent.</summary>

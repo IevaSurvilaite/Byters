@@ -103,17 +103,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/RegistrationResponse'
         '400':
-          description: Request validation failed.
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/ValidationError'
         '409':
-          description: Email is already registered.
+          description: Email is already registered (EMAIL_TAKEN).
           content:
-            application/problem+json:
+            application/json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Verification email delivery failed (EMAIL_DELIVERY_FAILED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /auth/login:
     post:
@@ -135,23 +137,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Session'
         '400':
-          description: Request validation failed.
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/ValidationError'
         '401':
-          description: Email or password is incorrect.
+          description: Email or password is incorrect (INVALID_CREDENTIALS).
           content:
-            application/problem+json:
+            application/json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/Error'
         '403':
-          description: Email address is not verified; request a verification email.
+          description: Email address is not verified (EMAIL_NOT_VERIFIED).
           content:
-            application/problem+json:
+            application/json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/Error'
 
   /auth/verify-email:
     get:
@@ -173,11 +171,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Session'
         '400':
-          description: The link is invalid, expired, or already used.
+          description: The link is invalid, expired, or already used (INVALID_VERIFICATION_TOKEN).
           content:
-            application/problem+json:
+            application/json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/Error'
 
   /auth/resend-verification:
     post:
@@ -203,11 +201,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/RegistrationResponse'
         '400':
-          description: Request validation failed.
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          description: Verification email delivery failed (EMAIL_DELIVERY_FAILED).
           content:
-            application/problem+json:
+            application/json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/Error'
 
   /auth/logout:
     post:
@@ -218,11 +218,7 @@ paths:
         '204':
           description: Session revoked.
         '401':
-          description: Session is missing or invalid.
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/Unauthorized'
 
   /users/me:
     get:
@@ -239,6 +235,8 @@ paths:
                 $ref: '#/components/schemas/User'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /users:
     get:
@@ -968,6 +966,9 @@ components:
         - VALIDATION_ERROR
         - EMAIL_TAKEN
         - INVALID_CREDENTIALS
+        - EMAIL_NOT_VERIFIED
+        - INVALID_VERIFICATION_TOKEN
+        - EMAIL_DELIVERY_FAILED
         - SESSION_EXPIRED
         - UNAUTHORIZED
         - FORBIDDEN
@@ -982,6 +983,9 @@ components:
         VALIDATION_ERROR: Request fields failed validation.
         EMAIL_TAKEN: Email address is already registered.
         INVALID_CREDENTIALS: Email or password is incorrect.
+        EMAIL_NOT_VERIFIED: Email address must be verified before sign-in.
+        INVALID_VERIFICATION_TOKEN: Verification link is invalid, expired, or already used.
+        EMAIL_DELIVERY_FAILED: Verification email could not be sent.
         SESSION_EXPIRED: Session has expired or was revoked.
         UNAUTHORIZED: Authentication is missing or invalid.
         FORBIDDEN: User is not allowed to perform this action.
@@ -1032,29 +1036,6 @@ components:
       properties:
         message:
           type: string
-    Problem:
-      type: object
-      required: [title, status]
-      properties:
-        type:
-          type: string
-          format: uri
-        title:
-          type: string
-        status:
-          type: integer
-        detail:
-          type: string
-        instance:
-          type: string
-        canResendVerificationEmail:
-          type: boolean
-        errors:
-          type: object
-          additionalProperties:
-            type: array
-            items:
-              type: string
     Session:
       type: object
       required: [access_token, token_type, expires_at, user]

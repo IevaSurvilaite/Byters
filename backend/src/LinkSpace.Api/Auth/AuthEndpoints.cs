@@ -1,7 +1,7 @@
 using System.Net.Mail;
 using System.Security.Claims;
+using LinkSpace.Api;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Mvc;
 
 namespace LinkSpace.Api.Auth;
 
@@ -13,9 +13,7 @@ public static class AuthEndpoints
 
         auth.MapPost("/register", async Task<Results<
             Accepted<RegistrationResponse>,
-            Conflict<ProblemDetails>,
-            ValidationProblem,
-            ProblemHttpResult>> (
+            JsonHttpResult<ApiErrorResponse>>> (
                 RegisterRequest request,
                 IAuthService service,
                 ILogger<AuthService> logger,
@@ -24,7 +22,11 @@ public static class AuthEndpoints
                 var validation = ValidateRegistration(request);
                 if (validation is not null)
                 {
-                    return TypedResults.ValidationProblem(validation);
+                    return Error(
+                        ApiErrorCodes.ValidationError,
+                        "Pateikti duomenys neteisingi.",
+                        StatusCodes.Status400BadRequest,
+                        validation);
                 }
 
                 bool registered;
@@ -35,17 +37,15 @@ public static class AuthEndpoints
                 catch (SmtpException exception)
                 {
                     logger.LogError(exception, "Failed to send a verification email during registration.");
-                    return VerificationEmailDeliveryProblem();
+                    return VerificationEmailDeliveryError();
                 }
 
                 if (!registered)
                 {
-                    return TypedResults.Conflict(new ProblemDetails
-                    {
-                        Status = StatusCodes.Status409Conflict,
-                        Title = "El. pašto adresas jau registruotas",
-                        Detail = "Paskyra su šiuo el. pašto adresu jau egzistuoja."
-                    });
+                    return Error(
+                        ApiErrorCodes.EmailTaken,
+                        "Paskyra su šiuo el. pašto adresu jau egzistuoja.",
+                        StatusCodes.Status409Conflict);
                 }
 
                 return TypedResults.Accepted(
@@ -57,39 +57,39 @@ public static class AuthEndpoints
             .WithSummary("Register an account and send an email verification link")
             .WithDescription("Email addresses are case-insensitively unique. Registration requires email verification before sign-in.")
             .Produces<RegistrationResponse>(StatusCodes.Status202Accepted)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+            .Produces<ApiErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ApiErrorResponse>(StatusCodes.Status409Conflict)
+            .Produces<ApiErrorResponse>(StatusCodes.Status503ServiceUnavailable);
 
         auth.MapPost("/login", async Task<Results<
             Ok<LoginResponse>,
-            ProblemHttpResult,
-            ValidationProblem>> (
+            JsonHttpResult<ApiErrorResponse>>> (
                 LoginRequest request,
                 IAuthService service,
                 CancellationToken cancellationToken) =>
             {
-                if (!EmailAddressValidator.IsValid(request.Email))
+                var validation = ValidateLogin(request);
+                if (validation is not null)
                 {
-                    return TypedResults.ValidationProblem(InvalidEmailProblem());
+                    return Error(
+                        ApiErrorCodes.ValidationError,
+                        "Pateikti duomenys neteisingi.",
+                        StatusCodes.Status400BadRequest,
+                        validation);
                 }
 
                 var result = await service.LoginAsync(request, cancellationToken);
                 return result.Status switch
                 {
                     LoginStatus.Success => TypedResults.Ok(result.Response!),
-                    LoginStatus.InvalidCredentials => TypedResults.Problem(
-                        title: "Neteisingi prisijungimo duomenys",
-                        detail: "El. pašto adresas arba slaptažodis neteisingas.",
-                        statusCode: StatusCodes.Status401Unauthorized),
-                    LoginStatus.EmailNotVerified => TypedResults.Problem(
-                        title: "El. pašto adresas nepatvirtintas",
-                        detail: "Prieš prisijungdami patvirtinkite el. pašto adresą. Galite paprašyti išsiųsti naują patvirtinimo nuorodą.",
-                        statusCode: StatusCodes.Status403Forbidden,
-                        extensions: new Dictionary<string, object?>
-                        {
-                            ["canResendVerificationEmail"] = true
-                        }),
+                    LoginStatus.InvalidCredentials => Error(
+                        ApiErrorCodes.InvalidCredentials,
+                        "El. pašto adresas arba slaptažodis neteisingas.",
+                        StatusCodes.Status401Unauthorized),
+                    LoginStatus.EmailNotVerified => Error(
+                        ApiErrorCodes.EmailNotVerified,
+                        "Prieš prisijungdami patvirtinkite el. pašto adresą. Galite paprašyti išsiųsti naują patvirtinimo nuorodą.",
+                        StatusCodes.Status403Forbidden),
                     _ => throw new InvalidOperationException("Unknown login result.")
                 };
             })
@@ -97,13 +97,13 @@ public static class AuthEndpoints
             .WithSummary("Sign in with a verified email address")
             .WithDescription("Returns a revocable bearer session token. Unverified accounts are not allowed to sign in.")
             .Produces<LoginResponse>(StatusCodes.Status200OK)
-            .Produces(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .Produces<ApiErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ApiErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiErrorResponse>(StatusCodes.Status403Forbidden);
 
         auth.MapGet("/verify-email", async Task<Results<
             Ok<LoginResponse>,
-            BadRequest<ProblemDetails>>> (
+            JsonHttpResult<ApiErrorResponse>>> (
                 string? token,
                 IAuthService service,
                 CancellationToken cancellationToken) =>
@@ -113,12 +113,10 @@ public static class AuthEndpoints
                     cancellationToken);
                 if (loginResponse is null)
                 {
-                    return TypedResults.BadRequest(new ProblemDetails
-                    {
-                        Status = StatusCodes.Status400BadRequest,
-                        Title = "Patvirtinimo nuoroda netinkama",
-                        Detail = "Nuoroda netinkama, jos galiojimo laikas baigėsi arba ji jau panaudota. Paprašykite naujos nuorodos."
-                    });
+                    return Error(
+                        ApiErrorCodes.InvalidVerificationToken,
+                        "Nuoroda netinkama, jos galiojimo laikas baigėsi arba ji jau panaudota. Paprašykite naujos nuorodos.",
+                        StatusCodes.Status400BadRequest);
                 }
 
                 return TypedResults.Ok(loginResponse);
@@ -127,20 +125,24 @@ public static class AuthEndpoints
             .WithSummary("Verify an email address and sign the user in")
             .WithDescription("Verification links expire after 24 hours and can be used only once. A session is created upon successful verification.")
             .Produces<LoginResponse>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status400BadRequest);
+            .Produces<ApiErrorResponse>(StatusCodes.Status400BadRequest);
 
         auth.MapPost("/resend-verification", async Task<Results<
             Accepted<RegistrationResponse>,
-            ValidationProblem,
-            ProblemHttpResult>> (
+            JsonHttpResult<ApiErrorResponse>>> (
                 ResendVerificationRequest request,
                 IAuthService service,
                 ILogger<AuthService> logger,
                 CancellationToken cancellationToken) =>
             {
-                if (!EmailAddressValidator.IsValid(request.Email))
+                var validation = ValidateResendVerification(request);
+                if (validation is not null)
                 {
-                    return TypedResults.ValidationProblem(InvalidEmailProblem());
+                    return Error(
+                        ApiErrorCodes.ValidationError,
+                        "Pateikti duomenys neteisingi.",
+                        StatusCodes.Status400BadRequest,
+                        validation);
                 }
 
                 try
@@ -150,7 +152,7 @@ public static class AuthEndpoints
                 catch (SmtpException exception)
                 {
                     logger.LogError(exception, "Failed to resend a verification email.");
-                    return VerificationEmailDeliveryProblem();
+                    return VerificationEmailDeliveryError();
                 }
 
                 return TypedResults.Accepted(
@@ -162,8 +164,8 @@ public static class AuthEndpoints
             .WithSummary("Request another email verification link")
             .WithDescription("Requests are limited to one every 60 seconds and five in 24 hours by default. The response does not reveal whether the account exists.")
             .Produces<RegistrationResponse>(StatusCodes.Status202Accepted)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+            .Produces<ApiErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ApiErrorResponse>(StatusCodes.Status503ServiceUnavailable);
 
         auth.MapPost("/logout", async Task<NoContent> (
                 ClaimsPrincipal principal,
@@ -179,40 +181,70 @@ public static class AuthEndpoints
             .WithSummary("Revoke the current bearer session")
             .WithDescription("The current bearer token becomes invalid immediately.")
             .Produces(StatusCodes.Status204NoContent)
-            .ProducesProblem(StatusCodes.Status401Unauthorized);
+            .Produces<ApiErrorResponse>(StatusCodes.Status401Unauthorized);
 
         return app;
     }
 
-    private static Dictionary<string, string[]>? ValidateRegistration(RegisterRequest request)
+    private static IReadOnlyDictionary<string, string>? ValidateRegistration(RegisterRequest request)
     {
-        var errors = new Dictionary<string, string[]>();
-        if (!EmailAddressValidator.IsValid(request.Email))
+        var errors = new Dictionary<string, string>();
+        ValidateEmail(request.Email, errors);
+
+        if (string.IsNullOrWhiteSpace(request.DisplayName) ||
+            request.DisplayName.Length > 50 ||
+            request.DisplayName.Trim().Length < 2)
         {
-            errors["email"] = ["Įveskite galiojantį el. pašto adresą: vieną @ simbolį, taškinį domeną ir jokių tarpų."];
+            errors["display_name"] = "Rodomas vardas turi būti nuo 2 iki 50 simbolių.";
         }
 
-        if (request.DisplayName.Trim().Length is < 2 or > 50)
-        {
-            errors["displayName"] = ["Rodomas vardas turi būti nuo 2 iki 50 simbolių."];
-        }
-
+        ValidatePassword(request.Password, errors);
         return errors.Count == 0 ? null : errors;
     }
 
-    private static Dictionary<string, string[]> InvalidEmailProblem() =>
-        new()
-        {
-            ["email"] = ["Įveskite galiojantį el. pašto adresą: vieną @ simbolį, taškinį domeną ir jokių tarpų."]
-        };
+    private static IReadOnlyDictionary<string, string>? ValidateLogin(LoginRequest request)
+    {
+        var errors = new Dictionary<string, string>();
+        ValidateEmail(request.Email, errors);
+        ValidatePassword(request.Password, errors);
+        return errors.Count == 0 ? null : errors;
+    }
 
-    private static ProblemHttpResult VerificationEmailDeliveryProblem() =>
-        TypedResults.Problem(
-            title: "Nepavyko išsiųsti patvirtinimo laiško",
-            detail: "Paskyra liko nepatvirtinta, nes patvirtinimo laiško išsiųsti nepavyko. Patikrinkite el. pašto nustatymus ir bandykite išsiųsti laišką dar kartą vėliau.",
-            statusCode: StatusCodes.Status503ServiceUnavailable,
-            extensions: new Dictionary<string, object?>
-            {
-                ["canResendVerificationEmail"] = true
-            });
+    private static IReadOnlyDictionary<string, string>? ValidateResendVerification(
+        ResendVerificationRequest request)
+    {
+        var errors = new Dictionary<string, string>();
+        ValidateEmail(request.Email, errors);
+        return errors.Count == 0 ? null : errors;
+    }
+
+    private static void ValidateEmail(string? email, IDictionary<string, string> errors)
+    {
+        if (!EmailAddressValidator.IsValid(email))
+        {
+            errors["email"] =
+                "Įveskite galiojantį el. pašto adresą: vieną @ simbolį, taškinį domeną ir jokių tarpų.";
+        }
+    }
+
+    private static void ValidatePassword(string? password, IDictionary<string, string> errors)
+    {
+        if (string.IsNullOrEmpty(password) || password.Length < 8)
+        {
+            errors["password"] = "Slaptažodis turi būti bent 8 simbolių.";
+        }
+    }
+
+    private static JsonHttpResult<ApiErrorResponse> VerificationEmailDeliveryError() =>
+        Error(
+            ApiErrorCodes.EmailDeliveryFailed,
+            "Nepavyko išsiųsti patvirtinimo laiško. Patikrinkite el. pašto nustatymus ir bandykite dar kartą vėliau.",
+            StatusCodes.Status503ServiceUnavailable);
+
+    private static JsonHttpResult<ApiErrorResponse> Error(
+        string code,
+        string message,
+        int statusCode,
+        IReadOnlyDictionary<string, string>? details = null) =>
+        TypedResults.Json(new ApiErrorResponse(code, message, details), statusCode: statusCode);
 }

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using LinkSpace.Api;
 using LinkSpace.Api.Auth;
 using LinkSpace.Api.Tests.Infrastructure;
 
@@ -27,6 +28,8 @@ public sealed class UserEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
         var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ApiErrorResponse>();
+        Assert.Equal(ApiErrorCodes.NotFound, error?.Error);
     }
 
     [Fact]

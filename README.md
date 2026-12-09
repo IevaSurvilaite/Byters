@@ -110,12 +110,14 @@ Run these commands from the repository root in PowerShell.
 
    ```powershell
    $env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=5433;Database=linkspace;Username=linkspace;Password=YOUR_LOCAL_DB_PASSWORD"
+   $env:Auth__EmailVerificationBaseUrl = "http://<computer-LAN-IP>:8081"
+   $env:AllowedOrigins__2 = "http://<computer-LAN-IP>:8081"
    dotnet user-secrets set "Email:Smtp:Password" "YOUR_EMAIL_APP_PASSWORD" --project backend/src/LinkSpace.Api
    dotnet ef database update --project backend/src/LinkSpace.Api --startup-project backend/src/LinkSpace.Api
    dotnet run --project backend/src/LinkSpace.Api --urls http://0.0.0.0:5000
    ```
 
-   Replace the database password placeholder with the same value as `POSTGRES_PASSWORD` in `.env`. Set `YOUR_EMAIL_APP_PASSWORD` to the app password for the configured SMTP account. Keep this PowerShell window open while running the API. Its health check is at `http://localhost:5000/health`; the development OpenAPI document is at `http://localhost:5000/openapi/v1.json`.
+   Replace `<computer-LAN-IP>` with your computer's Wi-Fi IPv4 address (find it with `ipconfig`), and replace the database password placeholder with the same value as `POSTGRES_PASSWORD` in `.env`. Set `YOUR_EMAIL_APP_PASSWORD` to the app password for the configured SMTP account. The environment variables must be set in the same PowerShell window before starting the API. Its health check is at `http://localhost:5000/health`; the development OpenAPI document is at `http://localhost:5000/openapi/v1.json`.
 
 4. In a second PowerShell window, copy the mobile environment template and edit it:
 
@@ -129,10 +131,19 @@ Run these commands from the repository root in PowerShell.
    ```powershell
    cd mobile
    npm install
-   npx expo start
+   npx expo start --web --host lan
    ```
 
-   Find your computer's Wi-Fi IPv4 address with `ipconfig`. Use the Wi-Fi adapter address, not `localhost`. Scan the QR code with Expo Go. The phone and computer must be on the same network, and Windows Firewall must allow the development server and port 5000. If Expo cannot load over LAN, try `npx expo start --tunnel`; the tunnel only delivers the JavaScript bundle, while API requests still connect directly to the URL in `mobile/.env`.
+   Open the URL printed by Expo on the phone; with the default port it is `http://<computer-LAN-IP>:8081`. If Expo uses a different port, use that same origin in both `Auth__EmailVerificationBaseUrl` and `AllowedOrigins__2`, then restart the API. The phone and computer must be on the same trusted Wi-Fi network (not a guest network with device isolation). On the phone, also open `http://<computer-LAN-IP>:5000/health`. It should show a healthy response. Request a new verification email after changing the URL settings; an old email retains its old link.
+
+   If either URL does not open, check that Windows marks the trusted Wi-Fi as a **Private** network and that Windows Firewall permits inbound TCP ports `5000` (API) and `8081` (Expo web) on the Private profile. To add these rules, open PowerShell as Administrator and run:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "LinkSpace API 5000" -Direction Inbound -Protocol TCP -LocalPort 5000 -Action Allow -Profile Private
+   New-NetFirewallRule -DisplayName "LinkSpace Web 8081" -Direction Inbound -Protocol TCP -LocalPort 8081 -Action Allow -Profile Private
+   ```
+
+   Do not allow these development ports on Public networks. If `/health` opens on the phone but verification displays “Load failed”, verify `EXPO_PUBLIC_API_URL` uses the computer's current LAN IP (not `localhost`) and `AllowedOrigins__2` exactly matches the web origin, including its port. Restart Expo after editing `mobile/.env`, restart the API after changing its environment variables, and request a new email. For access outside your local network, deploy the web app and API at public HTTPS addresses and configure `Auth:EmailVerificationBaseUrl` and `AllowedOrigins` to match; a LAN address or Expo tunnel is not a public verification URL.
 
 ## Configure and run (Ubuntu)
 
@@ -158,12 +169,14 @@ Run these commands from the repository root in PowerShell.
 
    ```bash
    export ConnectionStrings__DefaultConnection='Host=localhost;Port=5433;Database=linkspace;Username=linkspace;Password=YOUR_LOCAL_DB_PASSWORD'
+   export Auth__EmailVerificationBaseUrl='http://<computer-LAN-IP>:8081'
+   export AllowedOrigins__2='http://<computer-LAN-IP>:8081'
    dotnet user-secrets set "Email:Smtp:Password" "YOUR_EMAIL_APP_PASSWORD" --project backend/src/LinkSpace.Api
    dotnet ef database update --project backend/src/LinkSpace.Api --startup-project backend/src/LinkSpace.Api
    dotnet run --project backend/src/LinkSpace.Api --urls http://0.0.0.0:5000
    ```
 
-   Substitute the database password used in `.env`. Set `YOUR_EMAIL_APP_PASSWORD` to the app password for the configured SMTP account. The `dotnet user-secrets` value stays on your development computer and must not be committed. The API health check is at `http://localhost:5000/health`; the development OpenAPI document is at `http://localhost:5000/openapi/v1.json`.
+   Replace `<computer-LAN-IP>` with your computer's Wi-Fi address, and substitute the database password used in `.env`. Set `YOUR_EMAIL_APP_PASSWORD` to the app password for the configured SMTP account. These settings make the email link and browser API request reachable from a phone on the same Wi-Fi network; `AllowedOrigins__2` permits the Expo web origin. The `dotnet user-secrets` value stays on your development computer and must not be committed. The API health check is at `http://localhost:5000/health`; the development OpenAPI document is at `http://localhost:5000/openapi/v1.json`.
 
 4. Find the computer's Wi-Fi LAN address (for example, `ip addr` on Linux). Copy the mobile environment template, edit the address, then install and start the app:
 
@@ -172,10 +185,10 @@ Run these commands from the repository root in PowerShell.
    # Edit mobile/.env and set EXPO_PUBLIC_API_URL=http://<computer-LAN-IP>:5000
    cd mobile
    npm install
-   npx expo start
+   npx expo start --web --host lan
    ```
 
-   Scan the Expo QR code with Expo Go. The phone and computer must be on the same network, and the computer firewall must allow the Expo development port and TCP port 5000. If LAN discovery is blocked, try `npx expo start --tunnel`. Expo's tunnel only delivers the JavaScript bundle; API requests still connect directly to the URL in `mobile/.env`.
+   To open verification links in a phone browser, open the URL printed by Expo on the phone (default port `8081`). If Expo uses a different port, use that same origin in `Auth__EmailVerificationBaseUrl` and `AllowedOrigins__2`, then restart the API. The phone and computer must be on the same network, and any active computer firewall must allow inbound TCP ports `8081` and `5000` from that network. Open `http://<computer-LAN-IP>:5000/health` on the phone to check API reachability. If it does not load, check the firewall, the computer's current LAN IP, and whether the Wi-Fi blocks device-to-device connections. If it loads but verification displays “Load failed”, ensure `EXPO_PUBLIC_API_URL` uses that IP and `AllowedOrigins__2` exactly matches the web origin, then restart Expo and the API as appropriate. Request a new verification email after changing the URL settings. Do not use `localhost` in the email URL or mobile API URL: on a phone, it refers to the phone itself. 
 
    If the app cannot reach the API, first open `http://<computer-LAN-IP>:5000/health` in the phone's browser and confirm `EXPO_PUBLIC_API_URL` uses the computer's current LAN IP, not `localhost`. Restart Expo after changing `.env`. When using a phone hotspot, the phone may not be able to reach devices connected to its hotspot; if the health URL does not open, try a shared Wi-Fi router or a separate secure tunnel for the API.
 

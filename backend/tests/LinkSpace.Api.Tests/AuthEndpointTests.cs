@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Mail;
+using LinkSpace.Api;
 using LinkSpace.Api.Auth;
 using LinkSpace.Api.Tests.Infrastructure;
 
@@ -25,6 +26,24 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(0, _service.RegisterCalls);
+        var error = await ReadApiErrorAsync(response);
+        Assert.Equal(ApiErrorCodes.ValidationError, error.Error);
+        Assert.Contains("email", error.Details!.Keys);
+    }
+
+    [Fact]
+    public async Task Register_ValidatesMissingFieldsUsingCommonErrorResponse()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/v1/auth/register",
+            new RegisterRequest());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await ReadApiErrorAsync(response);
+        Assert.Equal(ApiErrorCodes.ValidationError, error.Error);
+        Assert.Contains("email", error.Details!.Keys);
+        Assert.Contains("display_name", error.Details.Keys);
+        Assert.Contains("password", error.Details.Keys);
     }
 
     [Fact]
@@ -59,6 +78,8 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
             });
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var error = await ReadApiErrorAsync(response);
+        Assert.Equal(ApiErrorCodes.EmailTaken, error.Error);
     }
 
     [Fact]
@@ -76,6 +97,8 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
             });
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var error = await ReadApiErrorAsync(response);
+        Assert.Equal(ApiErrorCodes.EmailDeliveryFailed, error.Error);
     }
 
     [Theory]
@@ -91,6 +114,12 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
 
         Assert.Equal(expectedStatus, response.StatusCode);
         Assert.Equal(1, _service.LoginCalls);
+        var error = await ReadApiErrorAsync(response);
+        Assert.Equal(
+            status == LoginStatus.InvalidCredentials
+                ? ApiErrorCodes.InvalidCredentials
+                : ApiErrorCodes.EmailNotVerified,
+            error.Error);
     }
 
     [Fact]
@@ -102,6 +131,9 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(0, _service.LoginCalls);
+        var error = await ReadApiErrorAsync(response);
+        Assert.Equal(ApiErrorCodes.ValidationError, error.Error);
+        Assert.Contains("email", error.Details!.Keys);
     }
 
     [Fact]
@@ -125,6 +157,8 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(1, _service.ConfirmationCalls);
+        var error = await ReadApiErrorAsync(response);
+        Assert.Equal(ApiErrorCodes.InvalidVerificationToken, error.Error);
     }
 
     [Fact]
@@ -148,6 +182,9 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(0, _service.VerificationEmailCalls);
+        var error = await ReadApiErrorAsync(response);
+        Assert.Equal(ApiErrorCodes.ValidationError, error.Error);
+        Assert.Contains("email", error.Details!.Keys);
     }
 
     [Fact]
@@ -171,6 +208,8 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
             new ResendVerificationRequest { Email = "user@example.com" });
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var error = await ReadApiErrorAsync(response);
+        Assert.Equal(ApiErrorCodes.EmailDeliveryFailed, error.Error);
     }
 
     [Fact]
@@ -210,6 +249,13 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
                 "user@example.com",
                 "Test User",
                 new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero)));
+
+    private static async Task<ApiErrorResponse> ReadApiErrorAsync(HttpResponseMessage response)
+    {
+        var error = await response.Content.ReadFromJsonAsync<ApiErrorResponse>();
+        Assert.NotNull(error);
+        return error;
+    }
 
     private static HttpRequestMessage AuthenticatedRequest(
         HttpMethod method,

@@ -139,7 +139,8 @@ export function AuthScreen() {
       }
       if (
         requestError instanceof ApiError &&
-        requestError.details?.canResendVerificationEmail
+        (requestError.errorCode === "EMAIL_NOT_VERIFIED" ||
+          requestError.errorCode === "EMAIL_DELIVERY_FAILED")
       ) {
         setCanResend(true);
       }
@@ -421,9 +422,8 @@ function mapApiErrorToFields(
   }
 
   const fieldErrors: FieldErrors = {};
-  for (const [key, messages] of Object.entries(error.details?.errors ?? {})) {
+  for (const [key, message] of Object.entries(error.details ?? {})) {
     const normalizedKey = key.toLowerCase().replace(/[^a-z]/g, "");
-    const message = messages.filter(Boolean).join(" ");
     if (!message) {
       continue;
     }
@@ -439,13 +439,13 @@ function mapApiErrorToFields(
   if (Object.keys(fieldErrors).length > 0) {
     return fieldErrors;
   }
-  if (mode === "register" && error.status === 409) {
+  if (mode === "register" && error.errorCode === "EMAIL_TAKEN") {
     return { email: error.message };
   }
-  if (mode === "login" && error.status === 401) {
+  if (mode === "login" && error.errorCode === "INVALID_CREDENTIALS") {
     return { email: error.message, password: error.message };
   }
-  if (mode === "login" && error.status === 403) {
+  if (mode === "login" && error.errorCode === "EMAIL_NOT_VERIFIED") {
     return { email: error.message };
   }
   return {};

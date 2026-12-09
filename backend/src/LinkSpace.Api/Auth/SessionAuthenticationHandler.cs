@@ -2,9 +2,9 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
+using LinkSpace.Api;
 using LinkSpace.Api.Data;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -62,12 +62,11 @@ public sealed class SessionAuthenticationHandler(
     protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
     {
         Response.StatusCode = StatusCodes.Status401Unauthorized;
-        await Response.WriteAsJsonAsync(new ProblemDetails
-        {
-            Status = StatusCodes.Status401Unauthorized,
-            Title = "Neprisijungta",
-            Detail = "Reikalinga galiojanti prisijungimo sesija."
-        }, Context.RequestAborted);
+        await Response.WriteAsJsonAsync(
+            new ApiErrorResponse(
+                ApiErrorCodes.Unauthorized,
+                "Reikalinga galiojanti prisijungimo sesija."),
+            Context.RequestAborted);
     }
 
     private string? GetBearerToken()
