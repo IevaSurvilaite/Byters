@@ -2,9 +2,11 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useAuth } from "../auth/AuthContext";
+import type { ConversationRef } from "../api";
 import { LoginScreen } from "../screens/LoginScreen";
 import { RegisterScreen } from "../screens/RegisterScreen";
 import { ConversationsScreen } from "../screens/ConversationsScreen";
+import { ChatScreen } from "../screens/ChatScreen";
 import { colors } from "../theme";
 
 export type AuthStackParamList = {
@@ -14,6 +16,7 @@ export type AuthStackParamList = {
 
 export type AppStackParamList = {
   Conversations: undefined;
+  Chat: { conversation: ConversationRef; title: string };
 };
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -38,6 +41,11 @@ export function RootNavigator() {
             name="Conversations"
             component={ConversationsScreen}
             options={{ title: "Pokalbiai" }}
+          />
+          <AppStack.Screen
+            name="Chat"
+            component={ChatScreen}
+            options={({ route }) => ({ title: route.params.title })}
           />
         </AppStack.Navigator>
       ) : (
