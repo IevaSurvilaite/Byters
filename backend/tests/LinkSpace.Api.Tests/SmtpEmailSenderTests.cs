@@ -39,7 +39,7 @@ public sealed class SmtpEmailSenderTests
     [Theory]
     [InlineData("", "noreply@example.com")]
     [InlineData("localhost", "")]
-    public async Task SendVerificationEmailAsync_RejectsMissingSmtpSettings(
+    public async Task SendVerificationEmailAsync_ReportsMissingSmtpSettingsAsDeliveryFailure(
         string host,
         string fromAddress)
     {
@@ -49,7 +49,7 @@ public sealed class SmtpEmailSenderTests
             FromAddress = fromAddress
         }));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<EmailDeliveryException>(() =>
             sender.SendVerificationEmailAsync(
                 "user@example.com",
                 "Test User",

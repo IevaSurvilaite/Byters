@@ -85,7 +85,7 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
     [Fact]
     public async Task Register_ReturnsServiceUnavailableWhenEmailCannotBeSent()
     {
-        _service.RegisterException = new SmtpException("SMTP unavailable");
+        _service.RegisterException = new EmailDeliveryException("SMTP unavailable");
 
         var response = await _client.PostAsJsonAsync(
             "/api/v1/auth/register",
@@ -201,7 +201,7 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
     [Fact]
     public async Task ResendVerification_ReturnsServiceUnavailableWhenEmailCannotBeSent()
     {
-        _service.VerificationEmailException = new SmtpException("SMTP unavailable");
+        _service.VerificationEmailException = new EmailDeliveryException("SMTP unavailable");
 
         var response = await _client.PostAsJsonAsync(
             "/api/v1/auth/resend-verification",
