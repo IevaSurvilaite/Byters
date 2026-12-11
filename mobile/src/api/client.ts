@@ -1,18 +1,162 @@
-const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+import { ApiError } from "./apiError";
+import type { ChatApi, ConversationRef } from "./chatApi";
+import type {
+  ApiErrorBody,
+  ConversationPage,
+  DirectConversation,
+  Message,
+  MessagePage,
+  SendMessageRequest,
+  Session,
+  User,
+  UserPage,
+} from "./types";
 
-export function getApiBaseUrl(): string {
-  if (!configuredApiUrl) {
-    throw new Error(
-      "EXPO_PUBLIC_API_URL is missing. Set it in mobile/.env to the API's LAN address.",
-    );
-  }
-
-  return configuredApiUrl.replace(/\/+$/, "");
+export interface HttpApiOptions {
+  baseUrl: string;
+  prefix: string;
+  timeoutMs: number;
+  getAccessToken: () => string | null;
+  onUnauthorized: () => void;
 }
 
-export async function checkApiHealth(): Promise<void> {
-  const response = await fetch(`${getApiBaseUrl()}/health`);
-  if (!response.ok) {
-    throw new Error(`API health check failed with HTTP ${response.status}.`);
+type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+interface RequestOptions {
+  method?: HttpMethod;
+  body?: unknown;
+  query?: Record<string, string | number | undefined>;
+  authenticated?: boolean;
+}
+
+const MISSING_BASE_URL =
+  "EXPO_PUBLIC_API_URL is missing. Set it in mobile/.env to the API address.";
+
+function buildQuery(query: RequestOptions["query"]): string {
+  const parts = Object.entries(query ?? {})
+    .filter(([, value]) => value !== undefined && value !== "")
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+
+  return parts.length > 0 ? `?${parts.join("&")}` : "";
+}
+
+function encodeBody(body: unknown): { payload?: BodyInit; contentType?: string } {
+  if (body instanceof FormData) {
+    return { payload: body };
   }
+  if (body === undefined) {
+    return {};
+  }
+  return { payload: JSON.stringify(body), contentType: "application/json" };
+}
+
+function safeJsonParse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function isApiErrorBody(value: unknown): value is ApiErrorBody {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as ApiErrorBody).error === "string" &&
+    typeof (value as ApiErrorBody).message === "string"
+  );
+}
+
+function toServerError(status: number, data: unknown): ApiError {
+  const body = isApiErrorBody(data) ? data : undefined;
+  return new ApiError("server", body?.message ?? `HTTP ${status}`, {
+    status,
+    code: body?.error,
+    details: body?.details,
+  });
+}
+
+function messagesPath(conversation: ConversationRef): string {
+  return conversation.type === "direct"
+    ? `/conversations/${conversation.id}/messages`
+    : `/channels/${conversation.id}/messages`;
+}
+
+function toFormData(body: SendMessageRequest): FormData {
+  const form = new FormData();
+  form.append("client_message_id", body.client_message_id);
+  if (body.content !== undefined) {
+    form.append("content", body.content);
+  }
+  if (body.file) {
+    form.append("file", body.file as unknown as Blob);
+  }
+  return form;
+}
+
+export function createHttpApi(options: HttpApiOptions): ChatApi {
+  async function send(url: string, init: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), options.timeoutMs);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new ApiError("timeout", "Request timed out.");
+      }
+      throw new ApiError("network", error instanceof Error ? error.message : "Network error.");
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async function request<T>(path: string, requestOptions: RequestOptions = {}): Promise<T> {
+    if (!options.baseUrl) {
+      throw new Error(MISSING_BASE_URL);
+    }
+
+    const { method = "GET", body, query, authenticated = true } = requestOptions;
+    const { payload, contentType } = encodeBody(body);
+    const token = authenticated ? options.getAccessToken() : null;
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (contentType) headers["Content-Type"] = contentType;
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const url = `${options.baseUrl}${options.prefix}${path}${buildQuery(query)}`;
+    const response = await send(url, { method, headers, body: payload });
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    const responseText = await response.text();
+    const data = responseText ? safeJsonParse(responseText) : undefined;
+    if (!response.ok) {
+      if (response.status === 401 && token) options.onUnauthorized();
+      throw toServerError(response.status, data);
+    }
+    return data as T;
+  }
+
+  return {
+    login: (body) =>
+      request<Session>("/auth/login", { method: "POST", body, authenticated: false }),
+    register: (body) =>
+      request<User>("/auth/register", { method: "POST", body, authenticated: false }),
+    logout: () => request<void>("/auth/logout", { method: "POST" }),
+    getConversations: (cursor) =>
+      request<ConversationPage>("/conversations", { query: { cursor } }),
+    searchUsers: (query) => request<UserPage>("/users", { query: { query } }),
+    createDirectConversation: (userId) =>
+      request<DirectConversation>("/conversations/direct", {
+        method: "POST",
+        body: { user_id: userId },
+      }),
+    getMessages: (conversation, query = {}) =>
+      request<MessagePage>(messagesPath(conversation), { query: { ...query } }),
+    sendMessage: (conversation, body) =>
+      request<Message>(messagesPath(conversation), { method: "POST", body: toFormData(body) }),
+    editMessage: (messageId, content) =>
+      request<Message>(`/messages/${messageId}`, { method: "PATCH", body: { content } }),
+    deleteMessage: (messageId) => request<void>(`/messages/${messageId}`, { method: "DELETE" }),
+  };
 }
