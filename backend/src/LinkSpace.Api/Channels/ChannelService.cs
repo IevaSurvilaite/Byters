@@ -92,7 +92,7 @@ public sealed class ChannelService(IChannelRepository repository) : IChannelServ
         long currentUserId, long channelId, long userId, CancellationToken cancellationToken)
     {
         await EnsureChannelExistsAsync(channelId, cancellationToken);
-        await EnsureIsOwnerAsync(channelId, currentUserId, cancellationToken);
+        await EnsureIsOwnerAsync(channelId, currentUserId, Messages.OnlyOwnerCanManageMembers, cancellationToken);
 
         if (!await repository.UserExistsAsync(userId, cancellationToken))
         {
@@ -107,7 +107,7 @@ public sealed class ChannelService(IChannelRepository repository) : IChannelServ
         long currentUserId, long channelId, long userId, CancellationToken cancellationToken)
     {
         await EnsureChannelExistsAsync(channelId, cancellationToken);
-        await EnsureIsOwnerAsync(channelId, currentUserId, cancellationToken);
+        await EnsureIsOwnerAsync(channelId, currentUserId, Messages.OnlyOwnerCanManageMembers, cancellationToken);
 
         // BR-6 / BR-13: the owner cannot remove themselves, the channel would be left without an owner.
         if (userId == currentUserId)
@@ -121,6 +121,34 @@ public sealed class ChannelService(IChannelRepository repository) : IChannelServ
         }
 
         await repository.RemoveMemberAsync(channelId, userId, cancellationToken);
+    }
+
+    public async Task<ChannelMemberResponse> TransferOwnershipAsync(
+        long currentUserId, long channelId, long newOwnerId, CancellationToken cancellationToken)
+    {
+        await EnsureChannelExistsAsync(channelId, cancellationToken);
+        await EnsureIsOwnerAsync(channelId, currentUserId, Messages.OnlyOwnerCanTransfer, cancellationToken);
+
+        if (newOwnerId == currentUserId)
+        {
+            throw new ChannelValidationException(Fields.UserId, Messages.AlreadyOwner);
+        }
+
+        // FR-3.6: ownership can be given only to an existing member of the channel.
+        if (await repository.FindMemberAsync(channelId, newOwnerId, cancellationToken) is null)
+        {
+            throw new ChannelValidationException(Fields.UserId, Messages.NewOwnerMustBeMember);
+        }
+
+        if (!await repository.TransferOwnershipAsync(channelId, currentUserId, newOwnerId, cancellationToken))
+        {
+            // The roles changed between the checks above and the update (e.g. a parallel transfer).
+            throw new NotChannelOwnerException(Messages.OnlyOwnerCanTransfer);
+        }
+
+        var newOwner = await repository.FindMemberAsync(channelId, newOwnerId, cancellationToken)
+            ?? throw new InvalidOperationException();
+        return ToResponse(newOwner);
     }
 
     /// <summary>BR-14: adding an existing member changes nothing and returns the existing membership.</summary>
@@ -149,12 +177,13 @@ public sealed class ChannelService(IChannelRepository repository) : IChannelServ
         return new ChannelMembershipResult(ToResponse(member), wasCreated);
     }
 
-    private async Task EnsureIsOwnerAsync(long channelId, long userId, CancellationToken cancellationToken)
+    private async Task EnsureIsOwnerAsync(
+        long channelId, long userId, string errorMessage, CancellationToken cancellationToken)
     {
         var member = await repository.FindMemberAsync(channelId, userId, cancellationToken);
         if (member?.Role != ChannelMemberRole.Owner)
         {
-            throw new NotChannelOwnerException();
+            throw new NotChannelOwnerException(errorMessage);
         }
     }
 

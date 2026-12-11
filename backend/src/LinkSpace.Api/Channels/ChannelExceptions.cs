@@ -10,9 +10,14 @@ public sealed class ChannelNotFoundException(string message) : ChannelException(
 public sealed class NotAChannelMemberException()
     : ChannelException(ChannelConstants.Messages.NotAMember);
 
-/// <summary>FR-3.4: only the owner can manage members (returned as 403 FORBIDDEN).</summary>
-public sealed class NotChannelOwnerException()
-    : ChannelException(ChannelConstants.Messages.OnlyOwnerCanManageMembers);
+/// <summary>FR-3.4 / FR-3.6: only the owner can do this action (returned as 403 FORBIDDEN).</summary>
+public sealed class NotChannelOwnerException(string message) : ChannelException(message);
+
+/// <summary>Request data broke a business rule (returned as 400 VALIDATION_ERROR).</summary>
+public sealed class ChannelValidationException(string field, string message) : ChannelException(message)
+{
+    public string Field { get; } = field;
+}
 
 /// <summary>BR-5: the channel name is already used (returned as 409).</summary>
 public sealed class ChannelNameTakenException()

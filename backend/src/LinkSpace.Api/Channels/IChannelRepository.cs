@@ -27,4 +27,9 @@ public interface IChannelRepository
     Task AddMemberAsync(long channelId, long userId, CancellationToken cancellationToken);
 
     Task RemoveMemberAsync(long channelId, long userId, CancellationToken cancellationToken);
+
+    /// <summary>Swaps the owner and member roles in one transaction.</summary>
+    /// <returns>False if the data changed in the meantime and nothing was transferred.</returns>
+    Task<bool> TransferOwnershipAsync(
+        long channelId, long currentOwnerId, long newOwnerId, CancellationToken cancellationToken);
 }
