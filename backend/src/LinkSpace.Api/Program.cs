@@ -63,9 +63,10 @@ try
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-    await db.Database.CanConnectAsync();
-
-    Console.WriteLine("DATABASE CONNECTION SUCCESSFUL!");
+    var canConnect = await db.Database.CanConnectAsync();
+    Console.WriteLine(canConnect
+        ? "DATABASE CONNECTION SUCCESSFUL!"
+        : "DATABASE CONNECTION FAILED!");
 }
 catch (Exception ex)
 {
