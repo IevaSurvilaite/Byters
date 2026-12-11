@@ -1,0 +1,41 @@
+using LinkSpace.Api.Data;
+using LinkSpace.Api.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace LinkSpace.Api.Conversations;
+
+public sealed class ConversationRepository(AppDbContext db) : IConversationRepository
+{
+    public Task<User?> FindUserAsync(long userId, CancellationToken cancellationToken) =>
+        db.Users.AsNoTracking()
+            .SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
+
+    public Task<PrivateConversation?> FindDirectConversationAsync(
+        long user1Id, long user2Id, CancellationToken cancellationToken) =>
+        db.PrivateConversations.AsNoTracking()
+            .SingleOrDefaultAsync(
+                conversation => conversation.User1Id == user1Id && conversation.User2Id == user2Id,
+                cancellationToken);
+
+    public async Task<PrivateConversation> AddDirectConversationAsync(
+        long user1Id, long user2Id, CancellationToken cancellationToken)
+    {
+        var conversation = new PrivateConversation { User1Id = user1Id, User2Id = user2Id };
+        db.PrivateConversations.Add(conversation);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return conversation;
+        }
+        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        {
+            // The unique index (User1Id, User2Id) rejected a second row for the same pair.
+            db.Entry(conversation).State = EntityState.Detached;
+            throw new DirectConversationAlreadyExistsException();
+        }
+    }
+
+    private static bool IsUniqueViolation(DbUpdateException exception) =>
+        exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+}
