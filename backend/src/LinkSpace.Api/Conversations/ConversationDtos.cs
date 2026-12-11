@@ -28,5 +28,41 @@ public sealed record DirectConversationResponse(
     public object? LastMessage => null;
 }
 
+/// <summary>A channel the current user is a member of, as a conversation list item (openapi: ChannelConversation).</summary>
+public sealed record ChannelConversationResponse(
+    [property: JsonPropertyName(JsonFields.ChannelId)] long ChannelId,
+    string Title,
+    [property: JsonPropertyName(JsonFields.CreatedAt)] DateTimeOffset CreatedAt)
+{
+    public string Type => ChannelConversationType;
+
+    // Messages are implemented by another module; until then there is no last message.
+    [JsonPropertyName(JsonFields.LastMessage)]
+    public object? LastMessage => null;
+}
+
+/// <summary>
+/// One page of the conversation list (openapi: ConversationPage). Items are either
+/// DirectConversationResponse or ChannelConversationResponse, told apart by "type".
+/// </summary>
+public sealed record ConversationPageResponse(
+    IReadOnlyList<object> Items,
+    [property: JsonPropertyName(JsonFields.NextCursor)] string? NextCursor);
+
+/// <summary>Data read from the database for one direct conversation in the list.</summary>
+public sealed record DirectConversationRow(
+    long Id,
+    long OtherUserId,
+    string OtherUserDisplayName,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? LastMessageAt);
+
+/// <summary>Data read from the database for one channel in the list.</summary>
+public sealed record ChannelConversationRow(
+    long ChannelId,
+    string Name,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? LastMessageAt);
+
 /// <summary>Service result: the conversation and whether it was just created (201) or already existed (200).</summary>
 public sealed record DirectConversationResult(DirectConversationResponse Conversation, bool WasCreated);

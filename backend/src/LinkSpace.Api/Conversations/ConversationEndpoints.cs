@@ -25,7 +25,38 @@ public static class ConversationEndpoints
             .Produces<ApiErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ApiErrorResponse>(StatusCodes.Status404NotFound);
 
+        conversations.MapGet(Routes.Root, ListConversationsAsync)
+            .WithName(OpenApi.ListName)
+            .WithSummary(OpenApi.ListSummary)
+            .Produces<ConversationPageResponse>(StatusCodes.Status200OK)
+            .Produces<ApiErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ApiErrorResponse>(StatusCodes.Status401Unauthorized);
+
         return app;
+    }
+
+    private static async Task<Results<Ok<ConversationPageResponse>, JsonHttpResult<ApiErrorResponse>>> ListConversationsAsync(
+        int? limit,
+        string? cursor,
+        ClaimsPrincipal principal,
+        IConversationService service,
+        CancellationToken cancellationToken)
+    {
+        var pageSize = limit ?? PageSizeDefault;
+        if (pageSize is < PageSizeMin or > PageSizeMax)
+        {
+            return ValidationError(JsonFields.Limit, Messages.InvalidLimit);
+        }
+
+        var offset = 0;
+        if (cursor is not null && (!int.TryParse(cursor, out offset) || offset < 0))
+        {
+            return ValidationError(JsonFields.Cursor, Messages.InvalidCursor);
+        }
+
+        var currentUserId = long.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var page = await service.ListConversationsAsync(currentUserId, offset, pageSize, cancellationToken);
+        return TypedResults.Ok(page);
     }
 
     private static async Task<Results<

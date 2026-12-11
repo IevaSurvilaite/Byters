@@ -43,6 +43,43 @@ public sealed class ConversationService(IConversationRepository repository) : IC
         }
     }
 
+    public async Task<ConversationPageResponse> ListConversationsAsync(
+        long currentUserId, int offset, int pageSize, CancellationToken cancellationToken)
+    {
+        var directRows = await repository.ListDirectConversationsAsync(currentUserId, cancellationToken);
+        var channelRows = await repository.ListChannelConversationsAsync(currentUserId, cancellationToken);
+
+        var entries = directRows.Select(row => new ConversationListEntry(
+                new DirectConversationResponse(
+                    row.Id, new PublicUserResponse(row.OtherUserId, row.OtherUserDisplayName), row.CreatedAt),
+                row.LastMessageAt,
+                row.CreatedAt))
+            .Concat(channelRows.Select(row => new ConversationListEntry(
+                new ChannelConversationResponse(row.ChannelId, row.Name, row.CreatedAt),
+                row.LastMessageAt,
+                row.CreatedAt)));
+
+        // FR-2.4: newest message first; conversations without messages go last (newest created first).
+        var ordered = entries
+            .OrderBy(entry => entry.LastMessageAt is null)
+            .ThenByDescending(entry => entry.LastMessageAt)
+            .ThenByDescending(entry => entry.CreatedAt)
+            .Select(entry => entry.Item);
+
+        // One extra item is read only to know whether another page exists.
+        var page = ordered.Skip(offset).Take(pageSize + 1).ToList();
+        if (page.Count <= pageSize)
+        {
+            return new ConversationPageResponse(page, NextCursor: null);
+        }
+
+        page.RemoveAt(pageSize);
+        return new ConversationPageResponse(page, (offset + pageSize).ToString());
+    }
+
+    /// <summary>A list item together with the values used to sort the list.</summary>
+    private sealed record ConversationListEntry(object Item, DateTimeOffset? LastMessageAt, DateTimeOffset CreatedAt);
+
     private static DirectConversationResponse ToResponse(PrivateConversation conversation, User otherUser) =>
         new(conversation.Id,
             new PublicUserResponse(otherUser.Id, otherUser.DisplayName),

@@ -18,6 +18,29 @@ public sealed class ConversationRepository(AppDbContext db) : IConversationRepos
                 conversation => conversation.User1Id == user1Id && conversation.User2Id == user2Id,
                 cancellationToken);
 
+    public async Task<IReadOnlyList<DirectConversationRow>> ListDirectConversationsAsync(
+        long userId, CancellationToken cancellationToken) =>
+        await db.PrivateConversations.AsNoTracking()
+            .Where(conversation => conversation.User1Id == userId || conversation.User2Id == userId)
+            .Select(conversation => new DirectConversationRow(
+                conversation.Id,
+                conversation.User1Id == userId ? conversation.User2Id : conversation.User1Id,
+                conversation.User1Id == userId ? conversation.User2.DisplayName : conversation.User1.DisplayName,
+                conversation.CreatedAt,
+                conversation.Messages.Max(message => (DateTimeOffset?)message.CreatedAt)))
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ChannelConversationRow>> ListChannelConversationsAsync(
+        long userId, CancellationToken cancellationToken) =>
+        await db.ChannelMembers.AsNoTracking()
+            .Where(member => member.UserId == userId)
+            .Select(member => new ChannelConversationRow(
+                member.Channel.Id,
+                member.Channel.Name,
+                member.Channel.CreatedAt,
+                member.Channel.Messages.Max(message => (DateTimeOffset?)message.CreatedAt)))
+            .ToListAsync(cancellationToken);
+
     public async Task<PrivateConversation> AddDirectConversationAsync(
         long user1Id, long user2Id, CancellationToken cancellationToken)
     {
