@@ -28,6 +28,17 @@ export function formatListTime(iso: string, now: Date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+export function formatMessageTime(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const day = formatListTime(iso, now);
+  return day === time ? time : `${day} ${time}`;
+}
+
 export function conversationTitle(conversation: Conversation): string {
   return conversation.type === "direct"
     ? conversation.participant.display_name
