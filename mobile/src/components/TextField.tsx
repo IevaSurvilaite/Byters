@@ -7,16 +7,41 @@ import {
   View,
   type TextInputProps,
 } from "react-native";
+import { text } from "../translations";
 import { colors } from "../theme";
 
 export type TextInputHandle = ComponentRef<typeof TextInput>;
+export type TextFieldKind = "text" | "password";
+
+export const emailInputProps: TextInputProps = {
+  autoCapitalize: "none",
+  autoComplete: "email",
+  keyboardType: "email-address",
+  textContentType: "emailAddress",
+  placeholder: text.auth.emailPlaceholder,
+};
 
 interface TextFieldProps extends TextInputProps {
   ref?: Ref<TextInputHandle>;
   label: string;
   error?: string;
   hint?: string;
-  isPassword?: boolean;
+  kind?: TextFieldKind;
+}
+
+function VisibilityToggle({ hidden, onToggle }: { hidden: boolean; onToggle: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={hidden ? text.auth.showPasswordLabel : text.auth.hidePasswordLabel}
+      onPress={onToggle}
+      style={styles.toggle}
+    >
+      <Text style={styles.toggleText}>
+        {hidden ? text.auth.showPassword : text.auth.hidePassword}
+      </Text>
+    </Pressable>
+  );
 }
 
 export function TextField({
@@ -24,11 +49,12 @@ export function TextField({
   label,
   error,
   hint,
-  isPassword,
+  kind = "text",
   style,
   ...inputProps
 }: TextFieldProps) {
   const [isHidden, setIsHidden] = useState(true);
+  const isPassword = kind === "password";
   const hasError = Boolean(error);
 
   return (
@@ -40,18 +66,12 @@ export function TextField({
           style={[styles.input, style]}
           placeholderTextColor={colors.muted}
           secureTextEntry={isPassword && isHidden}
+          autoCapitalize={isPassword ? "none" : undefined}
           accessibilityLabel={label}
           {...inputProps}
         />
         {isPassword && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={isHidden ? "Rodyti slaptažodį" : "Slėpti slaptažodį"}
-            onPress={() => setIsHidden((hidden) => !hidden)}
-            style={styles.toggle}
-          >
-            <Text style={styles.toggleText}>{isHidden ? "Rodyti" : "Slėpti"}</Text>
-          </Pressable>
+          <VisibilityToggle hidden={isHidden} onToggle={() => setIsHidden((value) => !value)} />
         )}
       </View>
       {hasError ? (

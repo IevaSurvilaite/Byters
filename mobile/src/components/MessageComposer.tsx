@@ -1,23 +1,23 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { appConfig } from "../config";
+import { text } from "../translations";
 import { colors } from "../theme";
 
-const COUNTER_THRESHOLD = 3800;
-
 interface MessageComposerProps {
-  maxLength: number;
-  onSend: (text: string) => boolean;
+  onSend: (message: string) => boolean;
 }
 
-export function MessageComposer({ maxLength, onSend }: MessageComposerProps) {
+export function MessageComposer({ onSend }: MessageComposerProps) {
   const insets = useSafeAreaInsets();
-  const [text, setText] = useState("");
-  const canSend = text.trim().length > 0;
+  const [draft, setDraft] = useState("");
+  const canSend = draft.trim().length > 0;
+  const showCounter = draft.length >= appConfig.messageCounterThreshold;
 
   const handleSend = () => {
-    if (canSend && onSend(text)) {
-      setText("");
+    if (canSend && onSend(draft)) {
+      setDraft("");
     }
   };
 
@@ -25,25 +25,25 @@ export function MessageComposer({ maxLength, onSend }: MessageComposerProps) {
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
       <View style={styles.inputColumn}>
         <TextInput
-          value={text}
-          onChangeText={setText}
-          placeholder="Rašyk žinutę..."
+          value={draft}
+          onChangeText={setDraft}
+          placeholder={text.chat.inputPlaceholder}
           placeholderTextColor={colors.muted}
           multiline
-          maxLength={maxLength}
-          accessibilityLabel="Žinutės tekstas"
+          maxLength={appConfig.messageMaxLength}
+          accessibilityLabel={text.chat.inputLabel}
           style={styles.input}
         />
-        {text.length >= COUNTER_THRESHOLD && (
+        {showCounter && (
           <Text style={styles.counter}>
-            {text.length}/{maxLength}
+            {text.chat.counter(draft.length, appConfig.messageMaxLength)}
           </Text>
         )}
       </View>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Siųsti"
+        accessibilityLabel={text.chat.send}
         accessibilityState={{ disabled: !canSend }}
         disabled={!canSend}
         onPress={handleSend}
@@ -53,7 +53,7 @@ export function MessageComposer({ maxLength, onSend }: MessageComposerProps) {
           pressed && styles.sendPressed,
         ]}
       >
-        <Text style={styles.sendText}>Siųsti</Text>
+        <Text style={styles.sendText}>{text.chat.send}</Text>
       </Pressable>
     </View>
   );

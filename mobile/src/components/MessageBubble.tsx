@@ -1,66 +1,67 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ChatItem } from "../hooks/chatState";
-import { formatMessageTime } from "../utils/format";
+import { formatMessageTime } from "../formatting/format";
+import { text } from "../translations";
 import { colors } from "../theme";
+
+export type BubbleSide = "own" | "other";
 
 interface MessageBubbleProps {
   item: ChatItem;
-  isOwn: boolean;
-  showSender: boolean;
+  side: BubbleSide;
+  senderName?: string;
   onRetry: () => void;
 }
 
-export function MessageBubble({ item, isOwn, showSender, onRetry }: MessageBubbleProps) {
-  const { message, status } = item;
-  const isDeleted = message.is_deleted;
+function statusLine({ message, status }: ChatItem): string {
+  if (status === "sending") {
+    return text.chat.sending;
+  }
+  const time = formatMessageTime(message.created_at);
+  return message.is_edited && !message.is_deleted ? `${time} ${text.chat.edited}` : time;
+}
 
-  const statusText =
-    status === "sending"
-      ? "Siunčiama…"
-      : `${formatMessageTime(message.created_at)}${message.is_edited && !isDeleted ? " (redaguota)" : ""}`;
+function RetryButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={text.chat.sendFailed}
+      onPress={onPress}
+      style={styles.retry}
+    >
+      <Text style={styles.retryText}>{text.chat.sendFailed}</Text>
+    </Pressable>
+  );
+}
+
+export function MessageBubble({ item, side, senderName, onRetry }: MessageBubbleProps) {
+  const { message, status } = item;
+  const own = side === "own";
+  const metaStyle = [styles.meta, own && styles.metaOwn];
 
   return (
-    <View style={[styles.row, isOwn ? styles.rowOwn : styles.rowOther]}>
+    <View style={[styles.row, own ? styles.rowOwn : styles.rowOther]}>
       <View
         style={[
           styles.bubble,
-          isOwn ? styles.bubbleOwn : styles.bubbleOther,
+          own ? styles.bubbleOwn : styles.bubbleOther,
           status === "failed" && styles.bubbleFailed,
         ]}
       >
-        {showSender && !isOwn && (
-          <Text style={styles.sender}>{message.sender.display_name}</Text>
-        )}
-
-        {isDeleted ? (
-          <Text style={[styles.deleted, isOwn && styles.deletedOwn]}>Žinutė ištrinta</Text>
+        {senderName && <Text style={styles.sender}>{senderName}</Text>}
+        {message.is_deleted ? (
+          <Text style={[styles.deleted, own && styles.deletedOwn]}>{text.chat.deleted}</Text>
         ) : (
-          <Text style={[styles.content, isOwn && styles.contentOwn]} selectable>
+          <Text style={[styles.content, own && styles.contentOwn]} selectable>
             {message.content}
           </Text>
         )}
-
-        {message.attachment && !isDeleted && (
-          <Text style={[styles.meta, isOwn && styles.metaOwn]}>
-            Failas: {message.attachment.file_name}
-          </Text>
+        {message.attachment && !message.is_deleted && (
+          <Text style={metaStyle}>{text.chat.attachment(message.attachment.file_name)}</Text>
         )}
-
-        {status !== "failed" && (
-          <Text style={[styles.meta, isOwn && styles.metaOwn]}>{statusText}</Text>
-        )}
+        {status !== "failed" && <Text style={metaStyle}>{statusLine(item)}</Text>}
       </View>
-
-      {status === "failed" && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Nepavyko išsiųsti. Bandyti dar kartą"
-          onPress={onRetry}
-          style={styles.retry}
-        >
-          <Text style={styles.retryText}>Nepavyko išsiųsti. Bandyti dar kartą</Text>
-        </Pressable>
-      )}
+      {status === "failed" && <RetryButton onPress={onRetry} />}
     </View>
   );
 }

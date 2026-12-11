@@ -1,4 +1,7 @@
-import type { Conversation, Message } from "../api/types";
+import type { Conversation } from "../api/types";
+import { text } from "../translations";
+
+const DAY_MS = 86400000;
 
 function pad(value: number): string {
   return value.toString().padStart(2, "0");
@@ -8,24 +11,28 @@ function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
+function clockTime(date: Date): string {
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function formatListTime(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return "";
   }
 
-  const dayDifference = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
+  const daysAgo = Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS);
+  if (daysAgo <= 0) {
+    return clockTime(date);
+  }
+  if (daysAgo === 1) {
+    return text.time.yesterday;
+  }
 
-  if (dayDifference <= 0) {
-    return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  }
-  if (dayDifference === 1) {
-    return "vakar";
-  }
-  if (date.getFullYear() === now.getFullYear()) {
-    return `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  }
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const monthDay = `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return date.getFullYear() === now.getFullYear()
+    ? monthDay
+    : `${date.getFullYear()}-${monthDay}`;
 }
 
 export function formatMessageTime(iso: string, now: Date = new Date()): string {
@@ -34,7 +41,7 @@ export function formatMessageTime(iso: string, now: Date = new Date()): string {
     return "";
   }
 
-  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const time = clockTime(date);
   const day = formatListTime(iso, now);
   return day === time ? time : `${day} ${time}`;
 }
@@ -42,7 +49,7 @@ export function formatMessageTime(iso: string, now: Date = new Date()): string {
 export function conversationTitle(conversation: Conversation): string {
   return conversation.type === "direct"
     ? conversation.participant.display_name
-    : `#${conversation.title}`;
+    : text.conversations.channelTitle(conversation.title);
 }
 
 export function conversationKey(conversation: Conversation): string {
@@ -51,29 +58,25 @@ export function conversationKey(conversation: Conversation): string {
     : `channel:${conversation.channel_id}`;
 }
 
-export function messagePreview(
-  message: Message | null | undefined,
-  currentUserId: number | undefined,
-  isChannel: boolean,
-): string {
+export function messagePreview(conversation: Conversation, currentUserId?: number): string {
+  const message = conversation.last_message;
   if (!message) {
-    return "Dar nėra žinučių";
+    return text.preview.noMessages;
   }
   if (message.is_deleted) {
-    return "Žinutė ištrinta";
+    return text.preview.deleted;
   }
 
-  const text =
+  const body =
     message.content?.trim() ||
-    (message.attachment ? `Failas: ${message.attachment.file_name}` : "");
+    (message.attachment ? text.preview.attachment(message.attachment.file_name) : "");
 
   if (message.sender.id === currentUserId) {
-    return `Tu: ${text}`;
+    return text.preview.own(body);
   }
-  if (isChannel) {
-    return `${message.sender.display_name}: ${text}`;
-  }
-  return text;
+  return conversation.type === "channel"
+    ? text.preview.fromSender(message.sender.display_name, body)
+    : body;
 }
 
 export function sortConversations(items: Conversation[]): Conversation[] {

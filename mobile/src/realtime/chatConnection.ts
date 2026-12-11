@@ -1,17 +1,9 @@
-import {
-  HubConnectionBuilder,
-  LogLevel,
-  type HubConnection,
-} from "@microsoft/signalr";
-import { getApiBaseUrl } from "../api/client";
+import { HubConnectionBuilder, LogLevel, type HubConnection } from "@microsoft/signalr";
+import { appConfig } from "../config";
 
-export function createChatConnection(accessToken?: string): HubConnection {
-  const options = accessToken
-    ? { accessTokenFactory: () => accessToken }
-    : {};
-
+export function createChatConnection(getAccessToken: () => string): HubConnection {
   return new HubConnectionBuilder()
-    .withUrl(`${getApiBaseUrl()}/hubs/chat`, options)
+    .withUrl(`${appConfig.apiBaseUrl}/hubs/chat`, { accessTokenFactory: getAccessToken })
     .withAutomaticReconnect()
     .configureLogging(LogLevel.Warning)
     .build();

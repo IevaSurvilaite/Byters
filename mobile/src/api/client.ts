@@ -12,112 +12,42 @@ import type {
   UserPage,
 } from "./types";
 
-const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-const API_PREFIX = "/api/v1";
-const REQUEST_TIMEOUT_MS = 15000;
-
-let accessToken: string | null = null;
-let onUnauthorized: (() => void) | null = null;
-
-export function setAccessToken(token: string | null): void {
-  accessToken = token;
+export interface HttpApiOptions {
+  baseUrl: string;
+  prefix: string;
+  timeoutMs: number;
+  getAccessToken: () => string | null;
+  onUnauthorized: () => void;
 }
 
-export function setUnauthorizedHandler(handler: (() => void) | null): void {
-  onUnauthorized = handler;
-}
-
-export function getApiBaseUrl(): string {
-  if (!configuredApiUrl) {
-    throw new Error(
-      "EXPO_PUBLIC_API_URL is missing. Set it in mobile/.env to the API's LAN address.",
-    );
-  }
-
-  return configuredApiUrl.replace(/\/+$/, "");
-}
+type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  method?: HttpMethod;
   body?: unknown;
   query?: Record<string, string | number | undefined>;
   authenticated?: boolean;
 }
 
-function buildQuery(query: RequestOptions["query"]): string {
-  if (!query) {
-    return "";
-  }
+const MISSING_BASE_URL =
+  "EXPO_PUBLIC_API_URL is missing. Set it in mobile/.env to the API address.";
 
-  const parts = Object.entries(query)
+function buildQuery(query: RequestOptions["query"]): string {
+  const parts = Object.entries(query ?? {})
     .filter(([, value]) => value !== undefined && value !== "")
-    .map(
-      ([key, value]) =>
-        `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`,
-    );
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
 
   return parts.length > 0 ? `?${parts.join("&")}` : "";
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = "GET", body, query, authenticated = true } = options;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  let payload: BodyInit | undefined;
-
+function encodeBody(body: unknown): { payload?: BodyInit; contentType?: string } {
   if (body instanceof FormData) {
-    payload = body;
-  } else if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-    payload = JSON.stringify(body);
+    return { payload: body };
   }
-
-  if (authenticated && accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
+  if (body === undefined) {
+    return {};
   }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-  let response: Response;
-  try {
-    response = await fetch(
-      `${getApiBaseUrl()}${API_PREFIX}${path}${buildQuery(query)}`,
-      { method, headers, body: payload, signal: controller.signal },
-    );
-  } catch (error) {
-    if (controller.signal.aborted) {
-      throw new ApiError("timeout", "Request timed out.");
-    }
-    throw new ApiError(
-      "network",
-      error instanceof Error ? error.message : "Network request failed.",
-    );
-  } finally {
-    clearTimeout(timeout);
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  const text = await response.text();
-  const data: unknown = text ? safeJsonParse(text) : undefined;
-
-  if (!response.ok) {
-    const errorBody = isApiErrorBody(data) ? data : undefined;
-
-    if (response.status === 401 && authenticated && accessToken) {
-      onUnauthorized?.();
-    }
-
-    throw new ApiError("server", errorBody?.message ?? `HTTP ${response.status}`, {
-      status: response.status,
-      code: errorBody?.error,
-      details: errorBody?.details,
-    });
-  }
-
-  return data as T;
+  return { payload: JSON.stringify(body), contentType: "application/json" };
 }
 
 function safeJsonParse(text: string): unknown {
@@ -137,63 +67,96 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
   );
 }
 
+function toServerError(status: number, data: unknown): ApiError {
+  const body = isApiErrorBody(data) ? data : undefined;
+  return new ApiError("server", body?.message ?? `HTTP ${status}`, {
+    status,
+    code: body?.error,
+    details: body?.details,
+  });
+}
+
 function messagesPath(conversation: ConversationRef): string {
   return conversation.type === "direct"
     ? `/conversations/${conversation.id}/messages`
     : `/channels/${conversation.id}/messages`;
 }
 
-export async function checkApiHealth(): Promise<void> {
-  const response = await fetch(`${getApiBaseUrl()}/health`);
-  if (!response.ok) {
-    throw new Error(`API health check failed with HTTP ${response.status}.`);
+function toFormData(body: SendMessageRequest): FormData {
+  const form = new FormData();
+  form.append("client_message_id", body.client_message_id);
+  if (body.content !== undefined) {
+    form.append("content", body.content);
   }
+  if (body.file) {
+    form.append("file", body.file as unknown as Blob);
+  }
+  return form;
 }
 
-export const httpApi: ChatApi = {
-  login: (body) =>
-    request<Session>("/auth/login", { method: "POST", body, authenticated: false }),
-
-  register: (body) =>
-    request<User>("/auth/register", { method: "POST", body, authenticated: false }),
-
-  logout: () => request<void>("/auth/logout", { method: "POST" }),
-
-  getConversations: (cursor) =>
-    request<ConversationPage>("/conversations", { query: { cursor } }),
-
-  searchUsers: (query) => request<UserPage>("/users", { query: { query } }),
-
-  createDirectConversation: (userId) =>
-    request<DirectConversation>("/conversations/direct", {
-      method: "POST",
-      body: { user_id: userId },
-    }),
-
-  getMessages: (conversation, query = {}) =>
-    request<MessagePage>(messagesPath(conversation), {
-      query: {
-        before_seq: query.before_seq,
-        after_seq: query.after_seq,
-        limit: query.limit,
-      },
-    }),
-
-  sendMessage: (conversation, body: SendMessageRequest) => {
-    const form = new FormData();
-    form.append("client_message_id", body.client_message_id);
-    if (body.content !== undefined) {
-      form.append("content", body.content);
+export function createHttpApi(options: HttpApiOptions): ChatApi {
+  async function send(url: string, init: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), options.timeoutMs);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new ApiError("timeout", "Request timed out.");
+      }
+      throw new ApiError("network", error instanceof Error ? error.message : "Network error.");
+    } finally {
+      clearTimeout(timeout);
     }
-    if (body.file) {
-      form.append("file", body.file as unknown as Blob);
+  }
+
+  async function request<T>(path: string, requestOptions: RequestOptions = {}): Promise<T> {
+    if (!options.baseUrl) {
+      throw new Error(MISSING_BASE_URL);
     }
-    return request<Message>(messagesPath(conversation), { method: "POST", body: form });
-  },
 
-  editMessage: (messageId, content) =>
-    request<Message>(`/messages/${messageId}`, { method: "PATCH", body: { content } }),
+    const { method = "GET", body, query, authenticated = true } = requestOptions;
+    const { payload, contentType } = encodeBody(body);
+    const token = authenticated ? options.getAccessToken() : null;
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (contentType) headers["Content-Type"] = contentType;
+    if (token) headers.Authorization = `Bearer ${token}`;
 
-  deleteMessage: (messageId) =>
-    request<void>(`/messages/${messageId}`, { method: "DELETE" }),
-};
+    const url = `${options.baseUrl}${options.prefix}${path}${buildQuery(query)}`;
+    const response = await send(url, { method, headers, body: payload });
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    const responseText = await response.text();
+    const data = responseText ? safeJsonParse(responseText) : undefined;
+    if (!response.ok) {
+      if (response.status === 401 && token) options.onUnauthorized();
+      throw toServerError(response.status, data);
+    }
+    return data as T;
+  }
+
+  return {
+    login: (body) =>
+      request<Session>("/auth/login", { method: "POST", body, authenticated: false }),
+    register: (body) =>
+      request<User>("/auth/register", { method: "POST", body, authenticated: false }),
+    logout: () => request<void>("/auth/logout", { method: "POST" }),
+    getConversations: (cursor) =>
+      request<ConversationPage>("/conversations", { query: { cursor } }),
+    searchUsers: (query) => request<UserPage>("/users", { query: { query } }),
+    createDirectConversation: (userId) =>
+      request<DirectConversation>("/conversations/direct", {
+        method: "POST",
+        body: { user_id: userId },
+      }),
+    getMessages: (conversation, query = {}) =>
+      request<MessagePage>(messagesPath(conversation), { query: { ...query } }),
+    sendMessage: (conversation, body) =>
+      request<Message>(messagesPath(conversation), { method: "POST", body: toFormData(body) }),
+    editMessage: (messageId, content) =>
+      request<Message>(`/messages/${messageId}`, { method: "PATCH", body: { content } }),
+    deleteMessage: (messageId) => request<void>(`/messages/${messageId}`, { method: "DELETE" }),
+  };
+}

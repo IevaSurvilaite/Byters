@@ -7,6 +7,7 @@ import {
   Text,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { text } from "../translations";
 import { colors } from "../theme";
 
 export function AuthLayout({ title, children }: { title: string; children: ReactNode }) {
@@ -20,7 +21,7 @@ export function AuthLayout({ title, children }: { title: string; children: React
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.brand}>LinkSpace</Text>
+          <Text style={styles.brand}>{text.appName}</Text>
           <Text style={styles.title}>{title}</Text>
           {children}
         </ScrollView>

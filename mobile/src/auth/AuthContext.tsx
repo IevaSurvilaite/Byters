@@ -4,16 +4,18 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { api, setAccessToken, setUnauthorizedHandler } from "../api";
+import { createApi, type ChatApi } from "../api";
 import type { RegisterRequest, Session } from "../api/types";
 import { clearSession, loadSession, saveSession } from "./sessionStorage";
 
 type AuthStatus = "loading" | "signedOut" | "signedIn";
 
 interface AuthContextValue {
+  api: ChatApi;
   status: AuthStatus;
   session: Session | null;
   sessionExpired: boolean;
@@ -24,41 +26,51 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+function useSessionState() {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [session, setSession] = useState<Session | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const tokenRef = useRef<string | null>(null);
+  const expireRef = useRef<() => void>(() => undefined);
 
   const applySession = useCallback((newSession: Session | null) => {
-    setAccessToken(newSession?.access_token ?? null);
+    tokenRef.current = newSession?.access_token ?? null;
     setSession(newSession);
     setStatus(newSession ? "signedIn" : "signedOut");
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    loadSession()
-      .catch(() => null)
-      .then((stored) => {
-        if (!cancelled) {
-          applySession(stored);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [applySession]);
-
-  useEffect(() => {
-    setUnauthorizedHandler(() => {
+    expireRef.current = () => {
       void clearSession();
       applySession(null);
       setSessionExpired(true);
-    });
+    };
+  }, [applySession]);
 
-    return () => setUnauthorizedHandler(null);
+  const api = useMemo(
+    () =>
+      createApi({
+        getAccessToken: () => tokenRef.current,
+        onUnauthorized: () => expireRef.current(),
+      }),
+    [],
+  );
+
+  return { api, status, session, sessionExpired, setSessionExpired, applySession };
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const { api, status, session, sessionExpired, setSessionExpired, applySession } =
+    useSessionState();
+
+  useEffect(() => {
+    let cancelled = false;
+    loadSession()
+      .catch(() => null)
+      .then((stored) => !cancelled && applySession(stored));
+    return () => {
+      cancelled = true;
+    };
   }, [applySession]);
 
   const login = useCallback(
@@ -68,20 +80,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSessionExpired(false);
       applySession(newSession);
     },
-    [applySession],
+    [api, applySession, setSessionExpired],
   );
 
   const register = useCallback(
-    async (data: RegisterRequest) => {
-      const email = data.email.trim();
-      await api.register({
-        email,
-        display_name: data.display_name.trim(),
-        password: data.password,
-      });
-      await login(email, data.password);
+    async ({ email, display_name, password }: RegisterRequest) => {
+      await api.register({ email: email.trim(), display_name: display_name.trim(), password });
+      await login(email, password);
     },
-    [login],
+    [api, login],
   );
 
   const signOut = useCallback(async () => {
@@ -89,11 +96,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearSession();
     setSessionExpired(false);
     applySession(null);
-  }, [applySession]);
+  }, [api, applySession, setSessionExpired]);
 
   const value = useMemo(
-    () => ({ status, session, sessionExpired, login, register, signOut }),
-    [status, session, sessionExpired, login, register, signOut],
+    () => ({ api, status, session, sessionExpired, login, register, signOut }),
+    [api, status, session, sessionExpired, login, register, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -105,4 +112,8 @@ export function useAuth(): AuthContextValue {
     throw new Error("useAuth must be used inside AuthProvider.");
   }
   return context;
+}
+
+export function useApi(): ChatApi {
+  return useAuth().api;
 }

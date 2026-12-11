@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../api";
 import { getErrorMessage } from "../api/errors";
 import type { Conversation } from "../api/types";
-import { sortConversations } from "../utils/format";
+import { useApi } from "../auth/AuthContext";
+import { sortConversations } from "../formatting/format";
 
-type LoadMode = "initial" | "refresh" | "silent";
+export type LoadMode = "initial" | "refresh" | "silent";
 
 export function useConversations() {
+  const api = useApi();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -20,37 +21,26 @@ export function useConversations() {
     };
   }, []);
 
-  const load = useCallback(async (mode: LoadMode) => {
-    if (mode === "initial") {
-      setIsLoading(true);
-    } else if (mode === "refresh") {
-      setIsRefreshing(true);
-    }
+  const load = useCallback(
+    async (mode: LoadMode) => {
+      setIsLoading(mode === "initial");
+      setIsRefreshing(mode === "refresh");
+      try {
+        const page = await api.getConversations();
+        if (!isMounted.current) return;
+        setConversations(sortConversations(page.items));
+        setError(undefined);
+      } catch (loadError) {
+        if (isMounted.current) setError(getErrorMessage(loadError));
+      } finally {
+        if (isMounted.current) {
+          setIsLoading(false);
+          setIsRefreshing(false);
+        }
+      }
+    },
+    [api],
+  );
 
-    try {
-      const page = await api.getConversations();
-      if (!isMounted.current) {
-        return;
-      }
-      setConversations(sortConversations(page.items));
-      setError(undefined);
-    } catch (loadError) {
-      if (isMounted.current) {
-        setError(getErrorMessage(loadError));
-      }
-    } finally {
-      if (isMounted.current) {
-        setIsLoading(false);
-        setIsRefreshing(false);
-      }
-    }
-  }, []);
-
-  return {
-    conversations,
-    isLoading,
-    isRefreshing,
-    error,
-    load,
-  };
+  return { conversations, isLoading, isRefreshing, error, load };
 }

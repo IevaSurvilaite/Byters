@@ -1,136 +1,58 @@
-import { useRef, useState } from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { useRef } from "react";
+import { StyleSheet, Text } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParamList } from "../navigation/RootNavigator";
 import { useAuth } from "../auth/AuthContext";
-import { validateEmail, validatePassword } from "../auth/validation";
-import { getErrorMessage, getFieldErrors } from "../api/errors";
-import { isMockApi } from "../api";
+import { useLoginForm } from "../auth/useLoginForm";
+import { appConfig } from "../config";
+import { text } from "../translations";
 import { AuthLayout } from "../components/AuthLayout";
 import { FormError } from "../components/FormError";
+import { LinkButton } from "../components/LinkButton";
 import { PrimaryButton } from "../components/PrimaryButton";
-import { TextField, type TextInputHandle } from "../components/TextField";
+import { TextField, emailInputProps, type TextInputHandle } from "../components/TextField";
 import { colors } from "../theme";
 
 type Props = NativeStackScreenProps<AuthStackParamList, "Login">;
 
-interface FieldErrors {
-  email?: string;
-  password?: string;
-}
-
 export function LoginScreen({ navigation }: Props) {
-  const { login, sessionExpired } = useAuth();
+  const { sessionExpired } = useAuth();
+  const { formError, isSubmitting, bind, submit } = useLoginForm();
   const passwordRef = useRef<TextInputHandle>(null);
-
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState<string>();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const handleSubmit = async () => {
-    const errors: FieldErrors = {
-      email: validateEmail(email),
-      password: password ? undefined : validatePassword(password),
-    };
-    setFieldErrors(errors);
-    setFormError(undefined);
-
-    if (errors.email || errors.password) {
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      await login(email, password);
-    } catch (error) {
-      setFormError(getErrorMessage(error));
-      setFieldErrors(getFieldErrors(error));
-      setIsSubmitting(false);
-    }
-  };
+  const banner = formError ?? (sessionExpired ? text.auth.sessionExpired : undefined);
 
   return (
-    <AuthLayout title="Prisijungimas">
-      <FormError
-        message={
-          formError ??
-          (sessionExpired ? "Sesija baigėsi. Prisijunk iš naujo." : undefined)
-        }
-      />
-
+    <AuthLayout title={text.auth.loginTitle}>
+      <FormError message={banner} />
       <TextField
-        label="El. paštas"
-        value={email}
-        onChangeText={(value) => {
-          setEmail(value);
-          setFieldErrors((errors) => ({ ...errors, email: undefined }));
-        }}
-        error={fieldErrors.email}
-        placeholder="vardas@pavyzdys.lt"
-        autoCapitalize="none"
-        autoComplete="email"
-        keyboardType="email-address"
-        textContentType="emailAddress"
+        {...emailInputProps}
+        {...bind("email")}
+        label={text.auth.email}
         returnKeyType="next"
         onSubmitEditing={() => passwordRef.current?.focus()}
-        editable={!isSubmitting}
       />
-
       <TextField
+        {...bind("password")}
         ref={passwordRef}
-        label="Slaptažodis"
-        value={password}
-        onChangeText={(value) => {
-          setPassword(value);
-          setFieldErrors((errors) => ({ ...errors, password: undefined }));
-        }}
-        error={fieldErrors.password}
-        isPassword
-        autoCapitalize="none"
+        kind="password"
+        label={text.auth.password}
         autoComplete="current-password"
         textContentType="password"
         returnKeyType="done"
-        onSubmitEditing={() => void handleSubmit()}
-        editable={!isSubmitting}
+        onSubmitEditing={() => void submit()}
       />
-
-      <PrimaryButton
-        title="Prisijungti"
-        onPress={() => void handleSubmit()}
-        loading={isSubmitting}
-      />
-
-      <Pressable
-        accessibilityRole="link"
+      <PrimaryButton title={text.auth.loginButton} onPress={() => void submit()} loading={isSubmitting} />
+      <LinkButton
+        label={text.auth.toRegister}
         onPress={() => navigation.navigate("Register")}
         disabled={isSubmitting}
-        style={styles.linkButton}
-      >
-        <Text style={styles.linkText}>Neturi paskyros? Registruokis</Text>
-      </Pressable>
-
-      {isMockApi && (
-        <Text style={styles.mockNote}>
-          Bandomasis režimas be serverio: tinka bet koks el. paštas ir slaptažodis.
-        </Text>
-      )}
+      />
+      {appConfig.useMockApi && <Text style={styles.mockNote}>{text.auth.mockModeNote}</Text>}
     </AuthLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  linkButton: {
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 12,
-  },
-  linkText: {
-    color: colors.primary,
-    fontWeight: "600",
-  },
   mockNote: {
     marginTop: 16,
     color: colors.muted,

@@ -7,6 +7,7 @@ import { LoginScreen } from "../screens/LoginScreen";
 import { RegisterScreen } from "../screens/RegisterScreen";
 import { ConversationsScreen } from "../screens/ConversationsScreen";
 import { ChatScreen } from "../screens/ChatScreen";
+import { text } from "../translations";
 import { colors } from "../theme";
 
 export type AuthStackParamList = {
@@ -40,7 +41,7 @@ export function RootNavigator() {
           <AppStack.Screen
             name="Conversations"
             component={ConversationsScreen}
-            options={{ title: "Pokalbiai" }}
+            options={{ title: text.conversations.title }}
           />
           <AppStack.Screen
             name="Chat"

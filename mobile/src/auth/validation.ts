@@ -1,50 +1,46 @@
+import { text } from "../translations";
+
 export const PASSWORD_MIN_LENGTH = 8;
 export const DISPLAY_NAME_MIN_LENGTH = 2;
 export const DISPLAY_NAME_MAX_LENGTH = 50;
 const EMAIL_MAX_LENGTH = 254;
 
-export function validateEmail(value: string): string | undefined {
-  const email = value.trim();
-
-  if (!email) {
-    return "Įvesk el. pašto adresą.";
+function isValidEmailFormat(email: string): boolean {
+  const parts = email.split("@");
+  if (parts.length !== 2 || /\s/.test(email) || email.length > EMAIL_MAX_LENGTH) {
+    return false;
   }
 
-  const parts = email.split("@");
   const [local, domain] = parts;
-  const domainParts = domain?.split(".") ?? [];
+  const domainParts = domain.split(".");
+  return local.length > 0 && domainParts.length >= 2 && domainParts.every(Boolean);
+}
 
-  const isValid =
-    email.length <= EMAIL_MAX_LENGTH &&
-    !/\s/.test(email) &&
-    parts.length === 2 &&
-    local.length > 0 &&
-    domainParts.length >= 2 &&
-    domainParts.every((part) => part.length > 0);
-
-  return isValid
-    ? undefined
-    : "Neteisingas el. pašto formatas, pvz. vardas@pavyzdys.lt.";
+export function validateEmail(value: string): string | undefined {
+  const email = value.trim();
+  if (!email) {
+    return text.validation.emailRequired;
+  }
+  return isValidEmailFormat(email) ? undefined : text.validation.emailInvalid;
 }
 
 export function validateDisplayName(value: string): string | undefined {
-  const name = value.trim();
-
-  if (name.length < DISPLAY_NAME_MIN_LENGTH) {
-    return `Vardas turi būti bent ${DISPLAY_NAME_MIN_LENGTH} simbolių.`;
+  const length = value.trim().length;
+  if (length < DISPLAY_NAME_MIN_LENGTH) {
+    return text.validation.displayNameTooShort(DISPLAY_NAME_MIN_LENGTH);
   }
-  if (name.length > DISPLAY_NAME_MAX_LENGTH) {
-    return `Vardas negali būti ilgesnis nei ${DISPLAY_NAME_MAX_LENGTH} simbolių.`;
+  if (length > DISPLAY_NAME_MAX_LENGTH) {
+    return text.validation.displayNameTooLong(DISPLAY_NAME_MAX_LENGTH);
   }
   return undefined;
 }
 
 export function validatePassword(value: string): string | undefined {
   if (!value) {
-    return "Įvesk slaptažodį.";
+    return text.validation.passwordRequired;
   }
   if (value.length < PASSWORD_MIN_LENGTH) {
-    return `Slaptažodis turi būti bent ${PASSWORD_MIN_LENGTH} simbolių.`;
+    return text.validation.passwordTooShort(PASSWORD_MIN_LENGTH);
   }
   return undefined;
 }
@@ -54,10 +50,11 @@ export function validatePasswordConfirmation(
   confirmation: string,
 ): string | undefined {
   if (!confirmation) {
-    return "Pakartok slaptažodį.";
+    return text.validation.passwordRepeatRequired;
   }
-  if (password !== confirmation) {
-    return "Slaptažodžiai nesutampa.";
-  }
-  return undefined;
+  return password === confirmation ? undefined : text.validation.passwordsDoNotMatch;
+}
+
+export function validateLoginPassword(value: string): string | undefined {
+  return value ? undefined : text.validation.passwordRequired;
 }

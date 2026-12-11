@@ -1,10 +1,24 @@
+import { appConfig } from "../config";
 import type { ChatApi } from "./chatApi";
-import { httpApi } from "./client";
-import { mockApi } from "./mockApi";
+import { createHttpApi } from "./client";
+import { createMockApi } from "./mockApi";
 
-export const isMockApi = process.env.EXPO_PUBLIC_USE_MOCK_API === "true";
+export interface ApiDependencies {
+  getAccessToken: () => string | null;
+  onUnauthorized: () => void;
+}
 
-export const api: ChatApi = isMockApi ? mockApi : httpApi;
+export function createApi(dependencies: ApiDependencies): ChatApi {
+  if (appConfig.useMockApi) {
+    return createMockApi(appConfig.messagePageSize);
+  }
 
-export { setAccessToken, setUnauthorizedHandler } from "./client";
-export type { ConversationRef } from "./chatApi";
+  return createHttpApi({
+    baseUrl: appConfig.apiBaseUrl,
+    prefix: appConfig.apiPrefix,
+    timeoutMs: appConfig.requestTimeoutMs,
+    ...dependencies,
+  });
+}
+
+export type { ChatApi, ConversationRef } from "./chatApi";

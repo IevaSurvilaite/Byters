@@ -1,10 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { Conversation } from "../api/types";
-import {
-  conversationTitle,
-  formatListTime,
-  messagePreview,
-} from "../utils/format";
+import { conversationTitle, formatListTime, messagePreview } from "../formatting/format";
+import { text } from "../translations";
 import { colors } from "../theme";
 
 interface ConversationRowProps {
@@ -13,22 +10,27 @@ interface ConversationRowProps {
   onPress: () => void;
 }
 
+function avatarLetter(conversation: Conversation): string {
+  return conversation.type === "channel"
+    ? text.conversations.channelAvatar
+    : conversation.participant.display_name.charAt(0).toUpperCase();
+}
+
 export function ConversationRow({ conversation, currentUserId, onPress }: ConversationRowProps) {
-  const isChannel = conversation.type === "channel";
   const title = conversationTitle(conversation);
+  const preview = messagePreview(conversation, currentUserId);
   const lastMessage = conversation.last_message;
-  const preview = messagePreview(lastMessage, currentUserId, isChannel);
-  const initial = (isChannel ? conversation.title : title).charAt(0).toUpperCase();
+  const isMutedPreview = !lastMessage || lastMessage.is_deleted;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}. ${preview}`}
+      accessibilityLabel={text.conversations.rowLabel(title, preview)}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <View style={[styles.avatar, isChannel && styles.channelAvatar]}>
-        <Text style={styles.avatarText}>{isChannel ? "#" : initial}</Text>
+      <View style={[styles.avatar, conversation.type === "channel" && styles.channelAvatar]}>
+        <Text style={styles.avatarText}>{avatarLetter(conversation)}</Text>
       </View>
 
       <View style={styles.body}>
@@ -40,13 +42,7 @@ export function ConversationRow({ conversation, currentUserId, onPress }: Conver
             <Text style={styles.time}>{formatListTime(lastMessage.created_at)}</Text>
           )}
         </View>
-        <Text
-          style={[
-            styles.preview,
-            (!lastMessage || lastMessage.is_deleted) && styles.previewMuted,
-          ]}
-          numberOfLines={1}
-        >
+        <Text style={[styles.preview, isMutedPreview && styles.previewMuted]} numberOfLines={1}>
           {preview}
         </Text>
       </View>
