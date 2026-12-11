@@ -1,4 +1,5 @@
 import { ApiError } from "./apiError";
+import type { MockRealtime } from "../realtime/mockRealtime";
 import type { ChatApi, ConversationRef } from "./chatApi";
 import type {
   ChannelConversation,
@@ -17,6 +18,10 @@ const MINUTE = 60 * 1000;
 const WRONG_PASSWORD = "neteisingas";
 const TAKEN_EMAIL = "uzimtas@test.lt";
 const SIMULATED_FAILURE_TAG = "#klaida";
+const SIMULATED_DISCONNECT_TAG = "#atsijungti";
+const SIMULATED_DISCONNECT_MS = 6000;
+const REPLY_DELAY_MS = 2500;
+const REPLIES = ["Gavau!", "Supratau, ačiū.", "Gerai, sutarta.", "Įdomu, papasakok daugiau."];
 
 const SEED_USERS: PublicUser[] = [
   { id: 2, display_name: "Ana Petraitė" },
@@ -113,7 +118,7 @@ function pageOf(list: Message[], query: MessagePageQuery, pageSize: number): Mes
   };
 }
 
-export function createMockApi(pageSize: number): ChatApi {
+export function createMockApi(pageSize: number, realtime: MockRealtime): ChatApi {
   const me: User = {
     id: 1,
     email: "test@linkspace.lt",
@@ -214,6 +219,31 @@ export function createMockApi(pageSize: number): ChatApi {
     return [...direct, ...channelItems].sort((a, b) => sortTime(b) - sortTime(a));
   }
 
+  function conversationItem(conversation: ConversationRef): Conversation | undefined {
+    return conversationList().find((item) =>
+      item.type === "direct"
+        ? conversation.type === "direct" && item.id === conversation.id
+        : conversation.type === "channel" && item.channel_id === conversation.id,
+    );
+  }
+
+  function replySenderId(conversation: ConversationRef): number {
+    const direct = directConversations.find((item) => item.id === conversation.id);
+    if (conversation.type === "direct" && direct) return direct.participant.id;
+    return SEED_USERS[Math.floor(Math.random() * SEED_USERS.length)].id;
+  }
+
+  function scheduleReply(conversation: ConversationRef): void {
+    setTimeout(() => {
+      const content = REPLIES[Math.floor(Math.random() * REPLIES.length)];
+      const base = newMessage(conversation, replySenderId(conversation), content, new Date().toISOString());
+      const reply = append(conversation, base);
+      realtime.emit("MessageCreated", { ...reply });
+      const item = conversationItem(conversation);
+      if (item) realtime.emit("ConversationUpdated", item);
+    }, REPLY_DELAY_MS);
+  }
+
   function sendMessage(conversation: ConversationRef, body: SendMessageRequest): Message {
     const content = body.content?.trim() ?? "";
     if (content.includes(SIMULATED_FAILURE_TAG)) {
@@ -231,7 +261,12 @@ export function createMockApi(pageSize: number): ChatApi {
     }
 
     const base = newMessage(conversation, me.id, content, new Date().toISOString());
-    return { ...append(conversation, { ...base, client_message_id: body.client_message_id }) };
+    const sent = append(conversation, { ...base, client_message_id: body.client_message_id });
+    if (content.includes(SIMULATED_DISCONNECT_TAG)) {
+      realtime.simulateDrop(SIMULATED_DISCONNECT_MS);
+    }
+    scheduleReply(conversation);
+    return { ...sent };
   }
 
   function openDirect(userId: number): DirectConversation {

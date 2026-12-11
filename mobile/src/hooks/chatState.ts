@@ -73,3 +73,16 @@ export function setPendingStatus(
       : item,
   );
 }
+
+export function lastSentSeq(items: ChatItem[]): number {
+  return items.reduce(
+    (max, item) => (item.status === "sent" ? Math.max(max, item.message.seq) : max),
+    0,
+  );
+}
+
+export function belongsTo(message: Message, conversation: { type: string; id: number }): boolean {
+  return conversation.type === "direct"
+    ? message.conversation_id === conversation.id
+    : message.channel_id === conversation.id;
+}

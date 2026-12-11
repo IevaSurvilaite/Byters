@@ -8,7 +8,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { createApi, type ChatApi } from "../api";
+import { createBackend, type ChatApi } from "../api";
+import type { RealtimeClient } from "../realtime/realtimeClient";
 import type { RegisterRequest, Session } from "../api/types";
 import { clearSession, loadSession, saveSession } from "./sessionStorage";
 
@@ -16,6 +17,7 @@ type AuthStatus = "loading" | "signedOut" | "signedIn";
 
 interface AuthContextValue {
   api: ChatApi;
+  realtime: RealtimeClient;
   status: AuthStatus;
   session: Session | null;
   sessionExpired: boolean;
@@ -47,21 +49,27 @@ function useSessionState() {
     };
   }, [applySession]);
 
-  const api = useMemo(
+  const { api, realtime } = useMemo(
     () =>
-      createApi({
+      createBackend({
         getAccessToken: () => tokenRef.current,
         onUnauthorized: () => expireRef.current(),
       }),
     [],
   );
 
-  return { api, status, session, sessionExpired, setSessionExpired, applySession };
+  return { api, realtime, status, session, sessionExpired, setSessionExpired, applySession };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { api, status, session, sessionExpired, setSessionExpired, applySession } =
+  const { api, realtime, status, session, sessionExpired, setSessionExpired, applySession } =
     useSessionState();
+
+  useEffect(() => {
+    if (status !== "signedIn") return;
+    realtime.start();
+    return () => realtime.stop();
+  }, [realtime, status]);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,8 +107,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [api, applySession, setSessionExpired]);
 
   const value = useMemo(
-    () => ({ api, status, session, sessionExpired, login, register, signOut }),
-    [api, status, session, sessionExpired, login, register, signOut],
+    () => ({ api, realtime, status, session, sessionExpired, login, register, signOut }),
+    [api, realtime, status, session, sessionExpired, login, register, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -116,4 +124,8 @@ export function useAuth(): AuthContextValue {
 
 export function useApi(): ChatApi {
   return useAuth().api;
+}
+
+export function useRealtime(): RealtimeClient {
+  return useAuth().realtime;
 }

@@ -6,6 +6,7 @@ import type { AppStackParamList } from "../navigation/RootNavigator";
 import type { ConversationRef } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { useChat } from "../hooks/useChat";
+import { ConnectionBanner } from "../components/ConnectionBanner";
 import { MessageComposer } from "../components/MessageComposer";
 import { MessageList } from "../components/MessageList";
 import { StateMessage } from "../components/StateMessage";
@@ -65,6 +66,7 @@ export function ChatScreen({ route }: Props) {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={headerHeight}
     >
+      <ConnectionBanner />
       <View style={styles.messages}>{renderMessages()}</View>
       <MessageComposer onSend={chat.send} />
     </KeyboardAvoidingView>

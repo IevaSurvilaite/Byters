@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "../api/errors";
 import type { Conversation } from "../api/types";
-import { useApi } from "../auth/AuthContext";
-import { sortConversations } from "../formatting/format";
+import { useApi, useRealtime } from "../auth/AuthContext";
+import { conversationKey, sortConversations } from "../formatting/format";
 
 export type LoadMode = "initial" | "refresh" | "silent";
 
+export function upsertConversation(items: Conversation[], incoming: Conversation): Conversation[] {
+  const key = conversationKey(incoming);
+  const others = items.filter((item) => conversationKey(item) !== key);
+  return sortConversations([...others, incoming]);
+}
+
 export function useConversations() {
   const api = useApi();
+  const realtime = useRealtime();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -41,6 +48,17 @@ export function useConversations() {
     },
     [api],
   );
+
+  useEffect(() => {
+    const upsert = (conversation: Conversation) =>
+      setConversations((current) => upsertConversation(current, conversation));
+    const subscriptions = [
+      realtime.on("ConversationCreated", upsert),
+      realtime.on("ConversationUpdated", upsert),
+      realtime.onReconnected(() => void load("silent")),
+    ];
+    return () => subscriptions.forEach((unsubscribe) => unsubscribe());
+  }, [realtime, load]);
 
   return { conversations, isLoading, isRefreshing, error, load };
 }

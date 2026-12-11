@@ -1,24 +1,39 @@
 import { appConfig } from "../config";
+import { createMockRealtime } from "../realtime/mockRealtime";
+import type { RealtimeClient } from "../realtime/realtimeClient";
+import { createSignalRRealtime } from "../realtime/signalRRealtime";
 import type { ChatApi } from "./chatApi";
 import { createHttpApi } from "./client";
 import { createMockApi } from "./mockApi";
 
-export interface ApiDependencies {
+export interface BackendDependencies {
   getAccessToken: () => string | null;
   onUnauthorized: () => void;
 }
 
-export function createApi(dependencies: ApiDependencies): ChatApi {
+export interface Backend {
+  api: ChatApi;
+  realtime: RealtimeClient;
+}
+
+export function createBackend(dependencies: BackendDependencies): Backend {
   if (appConfig.useMockApi) {
-    return createMockApi(appConfig.messagePageSize);
+    const realtime = createMockRealtime();
+    return { api: createMockApi(appConfig.messagePageSize, realtime), realtime };
   }
 
-  return createHttpApi({
-    baseUrl: appConfig.apiBaseUrl,
-    prefix: appConfig.apiPrefix,
-    timeoutMs: appConfig.requestTimeoutMs,
-    ...dependencies,
-  });
+  return {
+    api: createHttpApi({
+      baseUrl: appConfig.apiBaseUrl,
+      prefix: appConfig.apiPrefix,
+      timeoutMs: appConfig.requestTimeoutMs,
+      ...dependencies,
+    }),
+    realtime: createSignalRRealtime({
+      hubUrl: `${appConfig.apiBaseUrl}${appConfig.hubPath}`,
+      getAccessToken: dependencies.getAccessToken,
+    }),
+  };
 }
 
 export type { ChatApi, ConversationRef } from "./chatApi";

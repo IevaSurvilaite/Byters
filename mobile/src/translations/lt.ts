@@ -82,6 +82,9 @@ export const lt = {
   time: {
     yesterday: "vakar",
   },
+  realtime: {
+    offline: "Nėra ryšio. Bandoma prisijungti iš naujo…",
+  },
   chat: {
     loading: "Kraunamos žinutės...",
     loadFailed: "Nepavyko užkrauti žinučių",

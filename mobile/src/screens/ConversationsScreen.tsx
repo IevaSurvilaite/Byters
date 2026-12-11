@@ -6,6 +6,7 @@ import type { AppStackParamList } from "../navigation/RootNavigator";
 import type { Conversation } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { useConversations } from "../hooks/useConversations";
+import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConversationList, type ConversationTab } from "../components/ConversationList";
 import { HeaderTextButton } from "../components/HeaderTextButton";
 import { SegmentedTabs } from "../components/SegmentedTabs";
@@ -53,6 +54,7 @@ export function ConversationsScreen({ navigation }: Props) {
 
   return (
     <View style={styles.container}>
+      <ConnectionBanner />
       <SegmentedTabs tabs={TABS} selected={tab} onSelect={setTab} />
       {isEmptyBecauseOfState ? (
         <StateMessage
