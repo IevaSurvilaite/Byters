@@ -3,8 +3,16 @@ namespace LinkSpace.Api.Channels;
 /// <summary>Base class for all business errors of the channels module.</summary>
 public abstract class ChannelException(string message) : Exception(message);
 
-/// <summary>Channel or membership does not exist (returned as 404).</summary>
+/// <summary>Channel, membership or user does not exist (returned as 404).</summary>
 public sealed class ChannelNotFoundException(string message) : ChannelException(message);
+
+/// <summary>The user is not a member of the channel (returned as 403 NOT_A_MEMBER).</summary>
+public sealed class NotAChannelMemberException()
+    : ChannelException(ChannelConstants.Messages.NotAMember);
+
+/// <summary>FR-3.4: only the owner can manage members (returned as 403 FORBIDDEN).</summary>
+public sealed class NotChannelOwnerException()
+    : ChannelException(ChannelConstants.Messages.OnlyOwnerCanManageMembers);
 
 /// <summary>BR-5: the channel name is already used (returned as 409).</summary>
 public sealed class ChannelNameTakenException()

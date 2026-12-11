@@ -23,6 +23,10 @@ public static class ChannelConstants
         public const string NameTaken = "Kanalo pavadinimas jau užimtas.";
         public const string ChannelNotFound = "Kanalas nerastas.";
         public const string NotAMember = "Jūs nesate šio kanalo narys.";
+        public const string OnlyOwnerCanManageMembers = "Narius pridėti ir šalinti gali tik kanalo savininkas.";
+        public const string InvalidUserId = "Nurodykite teisingą vartotojo ID.";
+        public const string UserNotFound = "Vartotojas nerastas.";
+        public const string MemberNotFound = "Šis vartotojas nėra kanalo narys.";
         public const string OwnerMustTransfer =
             "Kanalo savininkas negali išeiti, kol neperdavė savininko teisių kitam nariui.";
     }
@@ -31,6 +35,8 @@ public static class ChannelConstants
     {
         public const string ChannelNameTaken = "CHANNEL_NAME_TAKEN";
         public const string OwnerMustTransfer = "OWNER_MUST_TRANSFER";
+        public const string Forbidden = "FORBIDDEN";
+        public const string NotAMember = "NOT_A_MEMBER";
     }
 
     public static class Fields
@@ -39,6 +45,7 @@ public static class ChannelConstants
         public const string Description = "description";
         public const string Limit = "limit";
         public const string Cursor = "cursor";
+        public const string UserId = "user_id";
         public const string MemberCount = "member_count";
         public const string IsMember = "is_member";
         public const string CreatedAt = "created_at";
@@ -59,6 +66,8 @@ public static class ChannelConstants
         public const string ById = "/{channelId:long}";
         public const string Join = "/{channelId:long}/join";
         public const string Leave = "/{channelId:long}/leave";
+        public const string Members = "/{channelId:long}/members";
+        public const string Member = "/{channelId:long}/members/{userId:long}";
     }
 
     public static class OpenApi
@@ -74,5 +83,11 @@ public static class ChannelConstants
         public const string JoinSummary = "Join a public channel";
         public const string LeaveName = "LeaveChannel";
         public const string LeaveSummary = "Leave a public channel";
+        public const string ListMembersName = "ListChannelMembers";
+        public const string ListMembersSummary = "List channel members";
+        public const string AddMemberName = "AddChannelMember";
+        public const string AddMemberSummary = "Add a user to a channel";
+        public const string RemoveMemberName = "RemoveChannelMember";
+        public const string RemoveMemberSummary = "Remove a member from a channel";
     }
 }

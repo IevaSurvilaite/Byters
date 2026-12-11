@@ -53,25 +53,8 @@ public sealed class ChannelService(IChannelRepository repository) : IChannelServ
         long currentUserId, long channelId, CancellationToken cancellationToken)
     {
         await EnsureChannelExistsAsync(channelId, cancellationToken);
-
-        // BR-14: joining again changes nothing and returns the existing membership.
-        var member = await repository.FindMemberAsync(channelId, currentUserId, cancellationToken);
-        if (member is null)
-        {
-            try
-            {
-                await repository.AddMemberAsync(channelId, currentUserId, cancellationToken);
-            }
-            catch (ChannelMemberAlreadyExistsException)
-            {
-                // The same user joined from another device at the same moment; the membership exists now.
-            }
-
-            member = await repository.FindMemberAsync(channelId, currentUserId, cancellationToken)
-                ?? throw new InvalidOperationException();
-        }
-
-        return ToResponse(member);
+        var result = await AddMemberIfMissingAsync(channelId, currentUserId, cancellationToken);
+        return result.Member;
     }
 
     public async Task LeaveChannelAsync(long currentUserId, long channelId, CancellationToken cancellationToken)
@@ -88,6 +71,91 @@ public sealed class ChannelService(IChannelRepository repository) : IChannelServ
         }
 
         await repository.RemoveMemberAsync(channelId, currentUserId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ChannelMemberResponse>> ListMembersAsync(
+        long currentUserId, long channelId, CancellationToken cancellationToken)
+    {
+        await EnsureChannelExistsAsync(channelId, cancellationToken);
+
+        // FR-3.2: only channel members can see what happens inside the channel.
+        if (await repository.FindMemberAsync(channelId, currentUserId, cancellationToken) is null)
+        {
+            throw new NotAChannelMemberException();
+        }
+
+        var members = await repository.ListMembersAsync(channelId, cancellationToken);
+        return members.Select(ToResponse).ToList();
+    }
+
+    public async Task<ChannelMembershipResult> AddMemberAsync(
+        long currentUserId, long channelId, long userId, CancellationToken cancellationToken)
+    {
+        await EnsureChannelExistsAsync(channelId, cancellationToken);
+        await EnsureIsOwnerAsync(channelId, currentUserId, cancellationToken);
+
+        if (!await repository.UserExistsAsync(userId, cancellationToken))
+        {
+            throw new ChannelNotFoundException(Messages.UserNotFound);
+        }
+
+        // FR-3.4: the user becomes a member immediately, no confirmation is needed.
+        return await AddMemberIfMissingAsync(channelId, userId, cancellationToken);
+    }
+
+    public async Task RemoveMemberAsync(
+        long currentUserId, long channelId, long userId, CancellationToken cancellationToken)
+    {
+        await EnsureChannelExistsAsync(channelId, cancellationToken);
+        await EnsureIsOwnerAsync(channelId, currentUserId, cancellationToken);
+
+        // BR-6 / BR-13: the owner cannot remove themselves, the channel would be left without an owner.
+        if (userId == currentUserId)
+        {
+            throw new OwnerMustTransferException();
+        }
+
+        if (await repository.FindMemberAsync(channelId, userId, cancellationToken) is null)
+        {
+            throw new ChannelNotFoundException(Messages.MemberNotFound);
+        }
+
+        await repository.RemoveMemberAsync(channelId, userId, cancellationToken);
+    }
+
+    /// <summary>BR-14: adding an existing member changes nothing and returns the existing membership.</summary>
+    private async Task<ChannelMembershipResult> AddMemberIfMissingAsync(
+        long channelId, long userId, CancellationToken cancellationToken)
+    {
+        var existing = await repository.FindMemberAsync(channelId, userId, cancellationToken);
+        if (existing is not null)
+        {
+            return new ChannelMembershipResult(ToResponse(existing), WasCreated: false);
+        }
+
+        var wasCreated = true;
+        try
+        {
+            await repository.AddMemberAsync(channelId, userId, cancellationToken);
+        }
+        catch (ChannelMemberAlreadyExistsException)
+        {
+            // Another request added the same member at the same moment; the membership exists now.
+            wasCreated = false;
+        }
+
+        var member = await repository.FindMemberAsync(channelId, userId, cancellationToken)
+            ?? throw new InvalidOperationException();
+        return new ChannelMembershipResult(ToResponse(member), wasCreated);
+    }
+
+    private async Task EnsureIsOwnerAsync(long channelId, long userId, CancellationToken cancellationToken)
+    {
+        var member = await repository.FindMemberAsync(channelId, userId, cancellationToken);
+        if (member?.Role != ChannelMemberRole.Owner)
+        {
+            throw new NotChannelOwnerException();
+        }
     }
 
     private async Task EnsureChannelExistsAsync(long channelId, CancellationToken cancellationToken)
