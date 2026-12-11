@@ -86,10 +86,8 @@ paths:
       operationId: register
       summary: Register a user
       description: |
-        MVP registration does not send an email-verification message. The
-        account can sign in after successful registration. This is a deliberate
-        implementation-plan scope choice; revise if email verification becomes
-        part of the agreed MVP.
+        Creates an unverified account and emails a one-time verification link.
+        Email comparison is case-insensitive. The link expires after 24 hours.
       security: []
       requestBody:
         required: true
@@ -98,16 +96,22 @@ paths:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
-        '201':
-          description: Account created.
+        '202':
+          description: Account created; the user must verify the email before signing in.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/RegistrationResponse'
         '400':
           $ref: '#/components/responses/ValidationError'
         '409':
           description: Email is already registered (EMAIL_TAKEN).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Verification email delivery failed (EMAIL_DELIVERY_FAILED).
           content:
             application/json:
               schema:
@@ -135,7 +139,75 @@ paths:
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Email or password is incorrect (INVALID_CREDENTIALS).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Email address is not verified (EMAIL_NOT_VERIFIED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/verify-email:
+    get:
+      tags: [Authentication]
+      operationId: verifyEmail
+      summary: Verify an email address
+      security: []
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Email address verified and a session created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          description: The link is invalid, expired, or already used (INVALID_VERIFICATION_TOKEN).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/resend-verification:
+    post:
+      tags: [Authentication]
+      operationId: resendVerificationEmail
+      summary: Request another verification email
+      description: |
+        Returns the same response whether or not an eligible account exists.
+        Sending is limited to one email every 60 seconds and five attempts per
+        account in 24 hours by default.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendVerificationRequest'
+      responses:
+        '202':
+          description: Request accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          description: Verification email delivery failed (EMAIL_DELIVERY_FAILED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /auth/logout:
     post:
@@ -163,6 +235,8 @@ paths:
                 $ref: '#/components/schemas/User'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /users:
     get:
@@ -892,6 +966,9 @@ components:
         - VALIDATION_ERROR
         - EMAIL_TAKEN
         - INVALID_CREDENTIALS
+        - EMAIL_NOT_VERIFIED
+        - INVALID_VERIFICATION_TOKEN
+        - EMAIL_DELIVERY_FAILED
         - SESSION_EXPIRED
         - UNAUTHORIZED
         - FORBIDDEN
@@ -906,6 +983,9 @@ components:
         VALIDATION_ERROR: Request fields failed validation.
         EMAIL_TAKEN: Email address is already registered.
         INVALID_CREDENTIALS: Email or password is incorrect.
+        EMAIL_NOT_VERIFIED: Email address must be verified before sign-in.
+        INVALID_VERIFICATION_TOKEN: Verification link is invalid, expired, or already used.
+        EMAIL_DELIVERY_FAILED: Verification email could not be sent.
         SESSION_EXPIRED: Session has expired or was revoked.
         UNAUTHORIZED: Authentication is missing or invalid.
         FORBIDDEN: User is not allowed to perform this action.
@@ -922,8 +1002,8 @@ components:
       properties:
         email:
           type: string
-          format: email
           maxLength: 254
+          description: Exactly one @, a non-empty local part, a dotted domain, and no whitespace.
         display_name:
           type: string
           minLength: 2
@@ -938,12 +1018,24 @@ components:
       properties:
         email:
           type: string
-          format: email
           maxLength: 254
         password:
           type: string
           format: password
           minLength: 8
+    ResendVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+    RegistrationResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
     Session:
       type: object
       required: [access_token, token_type, expires_at, user]
