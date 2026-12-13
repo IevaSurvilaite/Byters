@@ -38,6 +38,9 @@ public sealed class FakeChannelRepository : IChannelRepository
     public Task<bool> ChannelExistsAsync(long channelId, CancellationToken cancellationToken) =>
         Task.FromResult(Channels.Any(channel => channel.Id == channelId));
 
+    public Task<bool> UserExistsAsync(long userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Users.ContainsKey(userId));
+
     public Task<bool> ChannelNameExistsAsync(string normalizedName, CancellationToken cancellationToken) =>
         Task.FromResult(Channels.Any(channel => channel.NormalizedName == normalizedName));
 
@@ -68,6 +71,13 @@ public sealed class FakeChannelRepository : IChannelRepository
     public Task<ChannelMember?> FindMemberAsync(long channelId, long userId, CancellationToken cancellationToken) =>
         Task.FromResult(Members.SingleOrDefault(member =>
             member.ChannelId == channelId && member.UserId == userId));
+
+    public Task<IReadOnlyList<ChannelMember>> ListMembersAsync(long channelId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ChannelMember>>(Members
+            .Where(member => member.ChannelId == channelId)
+            .OrderByDescending(member => member.Role == ChannelMemberRole.Owner)
+            .ThenBy(member => member.JoinedAt)
+            .ToList());
 
     public Task AddMemberAsync(long channelId, long userId, CancellationToken cancellationToken)
     {

@@ -53,6 +53,33 @@ public static class ChannelEndpoints
             .Produces<ApiErrorResponse>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorResponse>(StatusCodes.Status409Conflict);
 
+        channels.MapGet(Routes.Members, ListMembersAsync)
+            .WithName(OpenApi.ListMembersName)
+            .WithSummary(OpenApi.ListMembersSummary)
+            .Produces<IReadOnlyList<ChannelMemberResponse>>(StatusCodes.Status200OK)
+            .Produces<ApiErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ApiErrorResponse>(StatusCodes.Status404NotFound);
+
+        channels.MapPost(Routes.Members, AddMemberAsync)
+            .WithName(OpenApi.AddMemberName)
+            .WithSummary(OpenApi.AddMemberSummary)
+            .Produces<ChannelMemberResponse>(StatusCodes.Status200OK)
+            .Produces<ChannelMemberResponse>(StatusCodes.Status201Created)
+            .Produces<ApiErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ApiErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ApiErrorResponse>(StatusCodes.Status404NotFound);
+
+        channels.MapDelete(Routes.Member, RemoveMemberAsync)
+            .WithName(OpenApi.RemoveMemberName)
+            .WithSummary(OpenApi.RemoveMemberSummary)
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ApiErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ApiErrorResponse>(StatusCodes.Status404NotFound)
+            .Produces<ApiErrorResponse>(StatusCodes.Status409Conflict);
+
         return app;
     }
 
@@ -164,6 +191,70 @@ public static class ChannelEndpoints
         }
     }
 
+    private static async Task<Results<Ok<IReadOnlyList<ChannelMemberResponse>>, JsonHttpResult<ApiErrorResponse>>> ListMembersAsync(
+        long channelId,
+        ClaimsPrincipal principal,
+        IChannelService service,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return TypedResults.Ok(
+                await service.ListMembersAsync(CurrentUserId(principal), channelId, cancellationToken));
+        }
+        catch (ChannelException exception)
+        {
+            return ToErrorResult(exception);
+        }
+    }
+
+    private static async Task<Results<
+        Ok<ChannelMemberResponse>,
+        Created<ChannelMemberResponse>,
+        JsonHttpResult<ApiErrorResponse>>> AddMemberAsync(
+            long channelId,
+            AddChannelMemberRequest request,
+            ClaimsPrincipal principal,
+            IChannelService service,
+            CancellationToken cancellationToken)
+    {
+        if (request.UserId <= 0)
+        {
+            return ValidationError(Fields.UserId, Messages.InvalidUserId);
+        }
+
+        try
+        {
+            var result = await service.AddMemberAsync(
+                CurrentUserId(principal), channelId, request.UserId, cancellationToken);
+            return result.WasCreated
+                ? TypedResults.Created($"{Routes.Channels}/{channelId}/members/{request.UserId}", result.Member)
+                : TypedResults.Ok(result.Member);
+        }
+        catch (ChannelException exception)
+        {
+            return ToErrorResult(exception);
+        }
+    }
+
+    private static async Task<Results<NoContent, JsonHttpResult<ApiErrorResponse>>> RemoveMemberAsync(
+        long channelId,
+        long userId,
+        ClaimsPrincipal principal,
+        IChannelService service,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await service.RemoveMemberAsync(CurrentUserId(principal), channelId, userId, cancellationToken);
+            return TypedResults.NoContent();
+        }
+        catch (ChannelException exception)
+        {
+            return ToErrorResult(exception);
+        }
+    }
+
     private static long CurrentUserId(ClaimsPrincipal principal) =>
         long.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
@@ -171,6 +262,8 @@ public static class ChannelEndpoints
     private static JsonHttpResult<ApiErrorResponse> ToErrorResult(ChannelException exception) => exception switch
     {
         ChannelNotFoundException => Error(ApiErrorCodes.NotFound, exception.Message, StatusCodes.Status404NotFound),
+        NotAChannelMemberException => Error(ErrorCodes.NotAMember, exception.Message, StatusCodes.Status403Forbidden),
+        NotChannelOwnerException => Error(ErrorCodes.Forbidden, exception.Message, StatusCodes.Status403Forbidden),
         ChannelNameTakenException => Error(ErrorCodes.ChannelNameTaken, exception.Message, StatusCodes.Status409Conflict),
         OwnerMustTransferException => Error(ErrorCodes.OwnerMustTransfer, exception.Message, StatusCodes.Status409Conflict),
         _ => throw new InvalidOperationException(exception.Message, exception)

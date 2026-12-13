@@ -10,11 +10,14 @@ public sealed class FakeChannelService : IChannelService
     public ChannelResponse ChannelResult { get; set; } = SampleChannel();
     public ChannelPageResponse PageResult { get; set; } = new([], null);
     public ChannelMemberResponse MemberResult { get; set; } = SampleMember();
+    public IReadOnlyList<ChannelMemberResponse> MembersResult { get; set; } = [];
+    public bool MemberWasCreated { get; set; }
     public int Calls { get; private set; }
     public long? RequestedUserId { get; private set; }
     public long? RequestedChannelId { get; private set; }
     public long? RequestedAfterChannelId { get; private set; }
     public int? RequestedPageSize { get; private set; }
+    public long? RequestedMemberUserId { get; private set; }
 
     public void Reset()
     {
@@ -22,11 +25,14 @@ public sealed class FakeChannelService : IChannelService
         ChannelResult = SampleChannel();
         PageResult = new ChannelPageResponse([], null);
         MemberResult = SampleMember();
+        MembersResult = [];
+        MemberWasCreated = false;
         Calls = 0;
         RequestedUserId = null;
         RequestedChannelId = null;
         RequestedAfterChannelId = null;
         RequestedPageSize = null;
+        RequestedMemberUserId = null;
     }
 
     public Task<ChannelResponse> CreateChannelAsync(
@@ -61,6 +67,29 @@ public sealed class FakeChannelService : IChannelService
     public Task LeaveChannelAsync(long currentUserId, long channelId, CancellationToken cancellationToken)
     {
         Record(currentUserId, channelId);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<ChannelMemberResponse>> ListMembersAsync(
+        long currentUserId, long channelId, CancellationToken cancellationToken)
+    {
+        Record(currentUserId, channelId);
+        return Task.FromResult(MembersResult);
+    }
+
+    public Task<ChannelMembershipResult> AddMemberAsync(
+        long currentUserId, long channelId, long userId, CancellationToken cancellationToken)
+    {
+        Record(currentUserId, channelId);
+        RequestedMemberUserId = userId;
+        return Task.FromResult(new ChannelMembershipResult(MemberResult, MemberWasCreated));
+    }
+
+    public Task RemoveMemberAsync(
+        long currentUserId, long channelId, long userId, CancellationToken cancellationToken)
+    {
+        Record(currentUserId, channelId);
+        RequestedMemberUserId = userId;
         return Task.CompletedTask;
     }
 

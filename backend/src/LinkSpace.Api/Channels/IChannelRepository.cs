@@ -7,6 +7,8 @@ public interface IChannelRepository
 {
     Task<bool> ChannelExistsAsync(long channelId, CancellationToken cancellationToken);
 
+    Task<bool> UserExistsAsync(long userId, CancellationToken cancellationToken);
+
     Task<bool> ChannelNameExistsAsync(string normalizedName, CancellationToken cancellationToken);
 
     /// <exception cref="ChannelNameTakenException">Another channel with this name was created at the same moment.</exception>
@@ -18,6 +20,8 @@ public interface IChannelRepository
         long currentUserId, long? afterChannelId, int count, CancellationToken cancellationToken);
 
     Task<ChannelMember?> FindMemberAsync(long channelId, long userId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ChannelMember>> ListMembersAsync(long channelId, CancellationToken cancellationToken);
 
     /// <exception cref="ChannelMemberAlreadyExistsException">The user is already a member.</exception>
     Task AddMemberAsync(long channelId, long userId, CancellationToken cancellationToken);

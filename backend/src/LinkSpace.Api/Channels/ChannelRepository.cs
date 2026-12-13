@@ -10,6 +10,9 @@ public sealed class ChannelRepository(AppDbContext db) : IChannelRepository
     public Task<bool> ChannelExistsAsync(long channelId, CancellationToken cancellationToken) =>
         db.Channels.AnyAsync(channel => channel.Id == channelId, cancellationToken);
 
+    public Task<bool> UserExistsAsync(long userId, CancellationToken cancellationToken) =>
+        db.Users.AnyAsync(user => user.Id == userId, cancellationToken);
+
     public Task<bool> ChannelNameExistsAsync(string normalizedName, CancellationToken cancellationToken) =>
         db.Channels.AnyAsync(channel => channel.NormalizedName == normalizedName, cancellationToken);
 
@@ -67,6 +70,15 @@ public sealed class ChannelRepository(AppDbContext db) : IChannelRepository
             .SingleOrDefaultAsync(
                 member => member.ChannelId == channelId && member.UserId == userId,
                 cancellationToken);
+
+    public async Task<IReadOnlyList<ChannelMember>> ListMembersAsync(
+        long channelId, CancellationToken cancellationToken) =>
+        await db.ChannelMembers.AsNoTracking()
+            .Include(member => member.User)
+            .Where(member => member.ChannelId == channelId)
+            .OrderByDescending(member => member.Role == ChannelMemberRole.Owner)
+            .ThenBy(member => member.JoinedAt)
+            .ToListAsync(cancellationToken);
 
     public async Task AddMemberAsync(long channelId, long userId, CancellationToken cancellationToken)
     {

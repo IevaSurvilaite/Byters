@@ -11,6 +11,13 @@ public sealed record CreateChannelRequest
     public string? Description { get; init; }
 }
 
+/// <summary>Request body for adding a member (openapi: AddChannelMemberRequest).</summary>
+public sealed record AddChannelMemberRequest
+{
+    [JsonPropertyName(Fields.UserId)]
+    public long UserId { get; init; }
+}
+
 /// <summary>A channel as seen by the current user (openapi: Channel).</summary>
 public sealed record ChannelResponse(
     long Id,
@@ -30,3 +37,6 @@ public sealed record ChannelMemberResponse(
     PublicUserResponse User,
     string Role,
     [property: JsonPropertyName(Fields.JoinedAt)] DateTimeOffset JoinedAt);
+
+/// <summary>Service result: the membership and whether it was just created (201) or already existed (200).</summary>
+public sealed record ChannelMembershipResult(ChannelMemberResponse Member, bool WasCreated);
