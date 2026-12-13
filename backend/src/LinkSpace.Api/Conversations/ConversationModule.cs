@@ -1,7 +1,9 @@
+using LinkSpace.Api.Channels;
+
 namespace LinkSpace.Api.Conversations;
 
 /// <summary>
-/// Registers everything of the conversations module, so Program.cs needs only two lines.
+/// Registers everything of the conversations and channels module, so Program.cs needs only two lines.
 /// </summary>
 public static class ConversationModule
 {
@@ -9,9 +11,15 @@ public static class ConversationModule
     {
         services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IConversationService, ConversationService>();
+        services.AddScoped<IChannelRepository, ChannelRepository>();
+        services.AddScoped<IChannelService, ChannelService>();
         return services;
     }
 
-    public static WebApplication MapConversationModule(this WebApplication app) =>
+    public static WebApplication MapConversationModule(this WebApplication app)
+    {
         app.MapConversationEndpoints();
+        app.MapChannelEndpoints();
+        return app;
+    }
 }
