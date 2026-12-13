@@ -2,6 +2,7 @@ using LinkSpace.Api.Auth;
 using LinkSpace.Api.Conversations;
 using LinkSpace.Api.Data;
 using LinkSpace.Api.Hubs;
+using LinkSpace.Api.Messaging;
 using LinkSpace.Api.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -48,6 +49,7 @@ builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Email:
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddConversationModule();
+builder.Services.AddMessageModule();
 builder.Services
     .AddAuthentication("Session")
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>("Session", _ => { });
@@ -107,6 +109,7 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapConversationModule();
+app.MapMessageModule();
 app.MapHub<ChatHub>("/hubs/chat").RequireAuthorization();
 
 app.Run();
