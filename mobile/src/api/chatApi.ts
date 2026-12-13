@@ -1,5 +1,9 @@
 import type {
+  Channel,
+  ChannelMember,
+  ChannelPage,
   ConversationPage,
+  CreateChannelRequest,
   DirectConversation,
   LoginRequest,
   MessageResponse,
@@ -14,7 +18,16 @@ export interface ChatApi {
   resendVerification(email: string): Promise<MessageResponse>;
   verifyEmail(token: string): Promise<Session>;
   logout(): Promise<void>;
-  /** Needs Emilija's conversation-list branch on the server; until then it fails with 404. */
+  /** Needs the conversation list on the server; until it is merged it fails with 404. */
   getConversations(cursor?: string): Promise<ConversationPage>;
   createDirectConversation(userId: number): Promise<DirectConversation>;
+  listChannels(cursor?: string): Promise<ChannelPage>;
+  createChannel(body: CreateChannelRequest): Promise<Channel>;
+  getChannel(channelId: number): Promise<Channel>;
+  joinChannel(channelId: number): Promise<ChannelMember>;
+  leaveChannel(channelId: number): Promise<void>;
+  /** Only channel members may list members; others get 403 NOT_A_MEMBER. */
+  listChannelMembers(channelId: number): Promise<ChannelMember[]>;
+  /** Only the owner may remove members, and not themselves (409 OWNER_MUST_TRANSFER). */
+  removeChannelMember(channelId: number, userId: number): Promise<void>;
 }

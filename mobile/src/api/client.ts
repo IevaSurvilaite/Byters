@@ -2,6 +2,9 @@ import { ApiError } from "./apiError";
 import type { ChatApi } from "./chatApi";
 import type {
   ApiErrorBody,
+  Channel,
+  ChannelMember,
+  ChannelPage,
   ConversationPage,
   DirectConversation,
   MessageResponse,
@@ -16,7 +19,7 @@ export interface HttpApiOptions {
   onUnauthorized: () => void;
 }
 
-type HttpMethod = "GET" | "POST";
+type HttpMethod = "GET" | "POST" | "DELETE";
 
 interface RequestOptions {
   method?: HttpMethod;
@@ -133,5 +136,16 @@ export function createHttpApi(options: HttpApiOptions): ChatApi {
         method: "POST",
         body: { user_id: userId },
       }),
+    listChannels: (cursor) => request<ChannelPage>("/channels", { query: { cursor } }),
+    createChannel: (body) => request<Channel>("/channels", { method: "POST", body }),
+    getChannel: (channelId) => request<Channel>(`/channels/${channelId}`),
+    joinChannel: (channelId) =>
+      request<ChannelMember>(`/channels/${channelId}/join`, { method: "POST" }),
+    leaveChannel: (channelId) =>
+      request<void>(`/channels/${channelId}/leave`, { method: "POST" }),
+    listChannelMembers: (channelId) =>
+      request<ChannelMember[]>(`/channels/${channelId}/members`),
+    removeChannelMember: (channelId, userId) =>
+      request<void>(`/channels/${channelId}/members/${userId}`, { method: "DELETE" }),
   };
 }

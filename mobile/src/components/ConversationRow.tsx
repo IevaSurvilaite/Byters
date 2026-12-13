@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { Conversation } from "../api/types";
 import { conversationTitle } from "../formatting/format";
 import { text } from "../translations";
@@ -6,6 +6,8 @@ import { colors } from "../theme";
 
 interface ConversationRowProps {
   conversation: Conversation;
+  /** Channels open their info screen; direct chats are not pressable until messages exist. */
+  onPress?: () => void;
 }
 
 function avatarLetter(conversation: Conversation): string {
@@ -15,17 +17,19 @@ function avatarLetter(conversation: Conversation): string {
 }
 
 /**
- * Not pressable yet: the chat screen comes back once the server has messages.
+ * The chat screen comes back once the server has messages.
  * Until then last_message is always null, so every row shows "no messages".
  */
-export function ConversationRow({ conversation }: ConversationRowProps) {
+export function ConversationRow({ conversation, onPress }: ConversationRowProps) {
   const title = conversationTitle(conversation);
 
   return (
-    <View
-      accessible
+    <Pressable
+      accessibilityRole={onPress ? "button" : undefined}
       accessibilityLabel={text.conversations.rowLabel(title, text.preview.noMessages)}
-      style={styles.row}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       <View style={[styles.avatar, conversation.type === "channel" && styles.channelAvatar]}>
         <Text style={styles.avatarText}>{avatarLetter(conversation)}</Text>
@@ -39,7 +43,7 @@ export function ConversationRow({ conversation }: ConversationRowProps) {
           {text.preview.noMessages}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -51,6 +55,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     backgroundColor: colors.surface,
+  },
+  pressed: {
+    backgroundColor: colors.background,
   },
   avatar: {
     width: 48,

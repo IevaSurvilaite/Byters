@@ -9,6 +9,9 @@ import { CheckEmailScreen } from "../screens/CheckEmailScreen";
 import { VerifyEmailScreen } from "../screens/VerifyEmailScreen";
 import { readVerificationTokenFromUrl } from "../auth/verificationLink";
 import { ConversationsScreen } from "../screens/ConversationsScreen";
+import { ChannelCatalogScreen } from "../screens/ChannelCatalogScreen";
+import { CreateChannelScreen } from "../screens/CreateChannelScreen";
+import { ChannelInfoScreen } from "../screens/ChannelInfoScreen";
 import { text } from "../translations";
 import { colors } from "../theme";
 
@@ -20,6 +23,9 @@ export type AuthStackParamList = {
 
 export type AppStackParamList = {
   Conversations: undefined;
+  ChannelCatalog: undefined;
+  CreateChannel: undefined;
+  ChannelInfo: { channelId: number; name: string };
 };
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -51,6 +57,21 @@ export function RootNavigator() {
             name="Conversations"
             component={ConversationsScreen}
             options={{ title: text.conversations.title }}
+          />
+          <AppStack.Screen
+            name="ChannelCatalog"
+            component={ChannelCatalogScreen}
+            options={{ title: text.channels.catalogTitle }}
+          />
+          <AppStack.Screen
+            name="CreateChannel"
+            component={CreateChannelScreen}
+            options={{ title: text.channels.createTitle }}
+          />
+          <AppStack.Screen
+            name="ChannelInfo"
+            component={ChannelInfoScreen}
+            options={({ route }) => ({ title: text.conversations.channelTitle(route.params.name) })}
           />
         </AppStack.Navigator>
       ) : (

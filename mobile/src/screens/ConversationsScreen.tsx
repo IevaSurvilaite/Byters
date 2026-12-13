@@ -5,6 +5,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "../navigation/RootNavigator";
 import { useAuth } from "../auth/AuthContext";
 import { useConversations } from "../hooks/useConversations";
+import { ChannelActions } from "../components/ChannelActions";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConversationList, type ConversationTab } from "../components/ConversationList";
 import { HeaderTextButton } from "../components/HeaderTextButton";
@@ -46,6 +47,12 @@ export function ConversationsScreen({ navigation }: Props) {
     <View style={styles.container}>
       <ConnectionBanner />
       <SegmentedTabs tabs={TABS} selected={tab} onSelect={setTab} />
+      {tab === "channel" && (
+        <ChannelActions
+          onBrowse={() => navigation.navigate("ChannelCatalog")}
+          onCreate={() => navigation.navigate("CreateChannel")}
+        />
+      )}
       {isEmptyBecauseOfState ? (
         <StateMessage
           loading={isLoading}
@@ -61,6 +68,7 @@ export function ConversationsScreen({ navigation }: Props) {
           error={error}
           isRefreshing={isRefreshing}
           onRefresh={() => void load("refresh")}
+          onOpenChannel={(channelId, name) => navigation.navigate("ChannelInfo", { channelId, name })}
         />
       )}
     </View>

@@ -15,6 +15,7 @@ interface ConversationListProps {
   error?: string;
   isRefreshing: boolean;
   onRefresh: () => void;
+  onOpenChannel: (channelId: number, name: string) => void;
 }
 
 const EMPTY_STATE: Record<ConversationTab, { title: string; description: string }> = {
@@ -33,13 +34,18 @@ function Separator() {
 }
 
 export function ConversationList(props: ConversationListProps) {
-  const { tab, conversations, error, isRefreshing, onRefresh } = props;
+  const { tab, conversations, error, isRefreshing, onRefresh, onOpenChannel } = props;
 
   return (
     <FlatList
       data={conversations}
       keyExtractor={conversationKey}
-      renderItem={({ item }) => <ConversationRow conversation={item} />}
+      renderItem={({ item }) => (
+        <ConversationRow
+          conversation={item}
+          onPress={item.type === "channel" ? () => onOpenChannel(item.channel_id, item.title) : undefined}
+        />
+      )}
       ItemSeparatorComponent={Separator}
       refreshControl={
         <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} colors={[colors.primary]} />
