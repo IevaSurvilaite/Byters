@@ -1,0 +1,56 @@
+using LinkSpace.Api.Conversations;
+using LinkSpace.Api.Data.Entities;
+
+namespace LinkSpace.Api.Tests.Conversations;
+
+/// <summary>In-memory repository stub, so the service rules can be tested without a database.</summary>
+public sealed class FakeConversationRepository : IConversationRepository
+{
+    public Dictionary<long, User> Users { get; } = [];
+    public List<PrivateConversation> Conversations { get; } = [];
+    public int AddCalls { get; private set; }
+
+    /// <summary>
+    /// Simulates another request that created the same pair at the same moment:
+    /// the row appears, but our insert fails on the unique index.
+    /// </summary>
+    public bool SimulateParallelCreate { get; set; }
+
+    public void AddUser(long id, string displayName) =>
+        Users[id] = new User
+        {
+            Id = id,
+            Email = $"user{id}@example.com",
+            NormalizedEmail = $"user{id}@example.com",
+            DisplayName = displayName,
+            PasswordHash = "hash",
+            PasswordSalt = "salt"
+        };
+
+    public Task<User?> FindUserAsync(long userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Users.GetValueOrDefault(userId));
+
+    public Task<PrivateConversation?> FindDirectConversationAsync(
+        long user1Id, long user2Id, CancellationToken cancellationToken) =>
+        Task.FromResult(Conversations.SingleOrDefault(conversation =>
+            conversation.User1Id == user1Id && conversation.User2Id == user2Id));
+
+    public Task<PrivateConversation> AddDirectConversationAsync(
+        long user1Id, long user2Id, CancellationToken cancellationToken)
+    {
+        AddCalls++;
+        var conversation = new PrivateConversation
+        {
+            Id = Conversations.Count + 1,
+            User1Id = user1Id,
+            User2Id = user2Id
+        };
+        Conversations.Add(conversation);
+        if (SimulateParallelCreate)
+        {
+            throw new DirectConversationAlreadyExistsException();
+        }
+
+        return Task.FromResult(conversation);
+    }
+}
