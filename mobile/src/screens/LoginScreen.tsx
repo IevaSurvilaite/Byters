@@ -58,6 +58,5 @@ const styles = StyleSheet.create({
   mockNote: {
     marginTop: 16,
     color: colors.muted,
-    textAlign: "center",
   },
 });

@@ -18,12 +18,17 @@ interface ConversationListProps {
   onOpenChannel: (channelId: number, name: string) => void;
 }
 
-const EMPTY_STATE: Record<ConversationTab, { title: string; description: string }> = {
+const EMPTY_STATE: Record<
+  ConversationTab,
+  { icon: "message-circle" | "hash"; title: string; description: string }
+> = {
   direct: {
+    icon: "message-circle",
     title: text.conversations.emptyDirectTitle,
     description: text.conversations.emptyDirectDescription,
   },
   channel: {
+    icon: "hash",
     title: text.conversations.emptyChannelsTitle,
     description: text.conversations.emptyChannelsDescription,
   },
@@ -60,7 +65,7 @@ export function ConversationList(props: ConversationListProps) {
 const styles = StyleSheet.create({
   separator: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 76,
+    marginLeft: 72,
     backgroundColor: colors.border,
   },
   inlineError: {

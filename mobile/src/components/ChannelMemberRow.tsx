@@ -2,6 +2,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import type { ChannelMember } from "../api/types";
 import { text } from "../translations";
 import { colors } from "../theme";
+import { Avatar } from "./Avatar";
 
 interface ChannelMemberRowProps {
   member: ChannelMember;
@@ -16,9 +17,7 @@ export function ChannelMemberRow({ member, isCurrentUser, onRemove, isRemoving }
 
   return (
     <View style={styles.row}>
-      <View style={styles.avatar}>
-        <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
-      </View>
+      <Avatar label={name} size={36} />
       <View style={styles.body}>
         <Text style={styles.name} numberOfLines={1}>
           {isCurrentUser ? `${name} ${text.channels.you}` : name}
@@ -50,20 +49,7 @@ const styles = StyleSheet.create({
     minHeight: 60,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: colors.surface,
-  },
-  avatar: {
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 20,
-    backgroundColor: colors.primary,
-  },
-  avatarText: {
-    color: colors.onPrimary,
-    fontSize: 17,
-    fontWeight: "700",
+    backgroundColor: colors.background,
   },
   body: {
     flex: 1,

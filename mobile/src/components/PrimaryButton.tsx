@@ -38,7 +38,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 20,
-    borderRadius: 8,
     backgroundColor: colors.primary,
   },
   pressed: {

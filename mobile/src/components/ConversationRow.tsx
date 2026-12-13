@@ -3,17 +3,12 @@ import type { Conversation } from "../api/types";
 import { conversationTitle } from "../formatting/format";
 import { text } from "../translations";
 import { colors } from "../theme";
+import { Avatar } from "./Avatar";
 
 interface ConversationRowProps {
   conversation: Conversation;
   /** Channels open their info screen; direct chats are not pressable until messages exist. */
   onPress?: () => void;
-}
-
-function avatarLetter(conversation: Conversation): string {
-  return conversation.type === "channel"
-    ? text.conversations.channelAvatar
-    : conversation.participant.display_name.charAt(0).toUpperCase();
 }
 
 /**
@@ -31,9 +26,7 @@ export function ConversationRow({ conversation, onPress }: ConversationRowProps)
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <View style={[styles.avatar, conversation.type === "channel" && styles.channelAvatar]}>
-        <Text style={styles.avatarText}>{avatarLetter(conversation)}</Text>
-      </View>
+      <Avatar label={title} size={44} />
 
       <View style={styles.body}>
         <Text style={styles.title} numberOfLines={1}>
@@ -54,26 +47,10 @@ const styles = StyleSheet.create({
     minHeight: 72,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: colors.surface,
-  },
-  pressed: {
     backgroundColor: colors.background,
   },
-  avatar: {
-    width: 48,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 24,
-    backgroundColor: colors.primary,
-  },
-  channelAvatar: {
-    backgroundColor: colors.title,
-  },
-  avatarText: {
-    color: colors.onPrimary,
-    fontSize: 20,
-    fontWeight: "700",
+  pressed: {
+    backgroundColor: colors.segment,
   },
   body: {
     flex: 1,
@@ -88,6 +65,5 @@ const styles = StyleSheet.create({
     marginTop: 2,
     color: colors.muted,
     fontSize: 14,
-    fontStyle: "italic",
   },
 });

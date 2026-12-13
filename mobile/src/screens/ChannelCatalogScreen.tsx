@@ -75,6 +75,7 @@ export function ChannelCatalogScreen({ navigation }: Props) {
         ListFooterComponent={isLoadingMore ? <ActivityIndicator style={styles.footer} color={colors.primary} /> : undefined}
         ListEmptyComponent={
           <StateMessage
+            icon="hash"
             title={text.channels.catalogEmptyTitle}
             description={text.channels.catalogEmptyDescription}
             actionLabel={text.channels.create}
@@ -94,7 +95,7 @@ const styles = StyleSheet.create({
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 76,
+    marginLeft: 72,
     backgroundColor: colors.border,
   },
   inlineError: {

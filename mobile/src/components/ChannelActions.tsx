@@ -25,15 +25,15 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
     gap: 12,
-    marginHorizontal: 12,
-    marginBottom: 12,
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 8,
   },
   button: {
     flex: 1,
     minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 8,
   },
   primary: {
     backgroundColor: colors.primary,

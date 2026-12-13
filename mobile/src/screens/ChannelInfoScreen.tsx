@@ -34,10 +34,12 @@ interface HeaderProps {
 
 function ChannelHeader({ channel, isOwner, actionError, isJoining, isLeaving, onJoin, onLeave }: HeaderProps) {
   return (
-    <View style={styles.header}>
-      <Text style={styles.title}>{text.conversations.channelTitle(channel.name)}</Text>
-      <Text style={styles.description}>{channel.description ?? text.channels.noDescription}</Text>
-      <Text style={styles.meta}>{text.channels.memberCount(channel.member_count)}</Text>
+    <View>
+      {/* Continues the violet navigation header; the channel name is already in its title. */}
+      <View style={styles.band}>
+        <Text style={styles.description}>{channel.description ?? text.channels.noDescription}</Text>
+        <Text style={styles.meta}>{text.channels.memberCount(channel.member_count)}</Text>
+      </View>
 
       <View style={styles.actions}>
         <FormError message={actionError} />
@@ -57,8 +59,10 @@ function ChannelHeader({ channel, isOwner, actionError, isJoining, isLeaving, on
         )}
       </View>
 
-      <Text style={styles.sectionTitle}>{text.channels.members}</Text>
-      {!channel.is_member && <Text style={styles.note}>{text.channels.membersOnlyForMembers}</Text>}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{text.channels.members}</Text>
+        {!channel.is_member && <Text style={styles.note}>{text.channels.membersOnlyForMembers}</Text>}
+      </View>
     </View>
   );
 }
@@ -151,26 +155,27 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  header: {
-    padding: 20,
-  },
-  title: {
-    color: colors.title,
-    fontSize: 22,
-    fontWeight: "700",
+  band: {
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 18,
+    backgroundColor: colors.header,
   },
   description: {
-    marginTop: 8,
-    color: colors.text,
+    color: colors.onHeaderMuted,
     fontSize: 15,
   },
   meta: {
-    marginTop: 6,
-    color: colors.muted,
+    marginTop: 4,
+    color: colors.onHeaderSubtle,
     fontSize: 14,
   },
   actions: {
-    marginTop: 20,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  section: {
+    paddingHorizontal: 16,
   },
   note: {
     color: colors.muted,
@@ -182,7 +187,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
     borderColor: colors.error,
-    borderRadius: 8,
   },
   leaveText: {
     color: colors.error,
@@ -190,15 +194,15 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   sectionTitle: {
-    marginTop: 28,
-    marginBottom: 4,
-    color: colors.title,
-    fontSize: 17,
+    marginTop: 24,
+    marginBottom: 6,
+    color: colors.muted,
+    fontSize: 13,
     fontWeight: "600",
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 68,
+    marginLeft: 64,
     backgroundColor: colors.border,
   },
 });

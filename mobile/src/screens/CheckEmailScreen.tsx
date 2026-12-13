@@ -68,18 +68,15 @@ const styles = StyleSheet.create({
   intro: {
     color: colors.text,
     fontSize: 16,
-    textAlign: "center",
   },
   hint: {
     marginTop: 8,
     marginBottom: 24,
     color: colors.muted,
-    textAlign: "center",
   },
   notice: {
     marginBottom: 16,
     padding: 12,
-    borderRadius: 8,
     backgroundColor: colors.warning,
   },
   noticeText: {

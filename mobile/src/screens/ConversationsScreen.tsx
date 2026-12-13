@@ -1,37 +1,30 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
-import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { useCallback, useMemo, useRef } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "../navigation/RootNavigator";
 import { useAuth } from "../auth/AuthContext";
 import { useConversations } from "../hooks/useConversations";
+import { AppHeader } from "../components/AppHeader";
+import { Avatar } from "../components/Avatar";
 import { ChannelActions } from "../components/ChannelActions";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConversationList, type ConversationTab } from "../components/ConversationList";
-import { HeaderTextButton } from "../components/HeaderTextButton";
-import { SegmentedTabs } from "../components/SegmentedTabs";
 import { StateMessage } from "../components/StateMessage";
 import { text } from "../translations";
 import { colors } from "../theme";
 
-type Props = NativeStackScreenProps<AppStackParamList, "Conversations">;
+const TITLES: Record<ConversationTab, string> = {
+  direct: text.conversations.directTitle,
+  channel: text.conversations.channelsTitle,
+};
 
-const TABS: { value: ConversationTab; label: string }[] = [
-  { value: "direct", label: text.conversations.tabDirect },
-  { value: "channel", label: text.conversations.tabChannels },
-];
-
-export function ConversationsScreen({ navigation }: Props) {
-  const { signOut } = useAuth();
+/** One tab of the conversation list: direct chats or the channels the user belongs to (FR-2.4). */
+function ConversationsScreen({ type }: { type: ConversationTab }) {
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const { session } = useAuth();
   const { conversations, isLoading, isRefreshing, error, load } = useConversations();
-  const [tab, setTab] = useState<ConversationTab>("direct");
   const hasLoaded = useRef(false);
-
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () => <HeaderTextButton label={text.auth.logout} onPress={() => void signOut()} />,
-    });
-  }, [navigation, signOut]);
 
   useFocusEffect(
     useCallback(() => {
@@ -40,14 +33,27 @@ export function ConversationsScreen({ navigation }: Props) {
     }, [load]),
   );
 
-  const visible = useMemo(() => conversations.filter((item) => item.type === tab), [conversations, tab]);
+  const visible = useMemo(() => conversations.filter((item) => item.type === type), [conversations, type]);
   const isEmptyBecauseOfState = conversations.length === 0 && (isLoading || error);
+  const userName = session?.user.display_name ?? "";
 
   return (
     <View style={styles.container}>
+      <AppHeader
+        title={TITLES[type]}
+        right={
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={text.profile.openProfile}
+            onPress={() => navigation.navigate("Main", { screen: "Profile" })}
+            hitSlop={8}
+          >
+            <Avatar label={userName} size={30} />
+          </Pressable>
+        }
+      />
       <ConnectionBanner />
-      <SegmentedTabs tabs={TABS} selected={tab} onSelect={setTab} />
-      {tab === "channel" && (
+      {type === "channel" && (
         <ChannelActions
           onBrowse={() => navigation.navigate("ChannelCatalog")}
           onCreate={() => navigation.navigate("CreateChannel")}
@@ -63,7 +69,7 @@ export function ConversationsScreen({ navigation }: Props) {
         />
       ) : (
         <ConversationList
-          tab={tab}
+          tab={type}
           conversations={visible}
           error={error}
           isRefreshing={isRefreshing}
@@ -73,6 +79,14 @@ export function ConversationsScreen({ navigation }: Props) {
       )}
     </View>
   );
+}
+
+export function DirectConversationsScreen() {
+  return <ConversationsScreen type="direct" />;
+}
+
+export function ChannelConversationsScreen() {
+  return <ConversationsScreen type="channel" />;
 }
 
 const styles = StyleSheet.create({

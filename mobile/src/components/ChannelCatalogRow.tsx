@@ -2,6 +2,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import type { Channel } from "../api/types";
 import { text } from "../translations";
 import { colors } from "../theme";
+import { Avatar } from "./Avatar";
 
 interface ChannelCatalogRowProps {
   channel: Channel;
@@ -18,9 +19,7 @@ export function ChannelCatalogRow({ channel, isJoining, onOpen, onJoin }: Channe
       onPress={onOpen}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <View style={styles.avatar}>
-        <Text style={styles.avatarText}>{text.conversations.channelAvatar}</Text>
-      </View>
+      <Avatar label={channel.name} size={44} />
 
       <View style={styles.body}>
         <Text style={styles.title} numberOfLines={1}>
@@ -35,7 +34,9 @@ export function ChannelCatalogRow({ channel, isJoining, onOpen, onJoin }: Channe
       </View>
 
       {channel.is_member ? (
-        <Text style={styles.joined}>{text.channels.joined}</Text>
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{text.channels.joined}</Text>
+        </View>
       ) : (
         <Pressable
           accessibilityRole="button"
@@ -46,7 +47,7 @@ export function ChannelCatalogRow({ channel, isJoining, onOpen, onJoin }: Channe
           style={styles.joinButton}
         >
           {isJoining ? (
-            <ActivityIndicator color={colors.onPrimary} />
+            <ActivityIndicator color={colors.primary} />
           ) : (
             <Text style={styles.joinText}>{text.channels.join}</Text>
           )}
@@ -63,23 +64,10 @@ const styles = StyleSheet.create({
     minHeight: 72,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: colors.surface,
-  },
-  pressed: {
     backgroundColor: colors.background,
   },
-  avatar: {
-    width: 48,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 24,
-    backgroundColor: colors.title,
-  },
-  avatarText: {
-    color: colors.onPrimary,
-    fontSize: 20,
-    fontWeight: "700",
+  pressed: {
+    backgroundColor: colors.segment,
   },
   body: {
     flex: 1,
@@ -100,22 +88,27 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontSize: 13,
   },
-  joined: {
-    color: colors.muted,
-    fontSize: 14,
+  badge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: colors.badge,
+  },
+  badgeText: {
+    color: colors.onBadge,
+    fontSize: 12,
     fontWeight: "600",
   },
   joinButton: {
-    minHeight: 40,
-    minWidth: 112,
+    minHeight: 36,
+    minWidth: 104,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    backgroundColor: colors.primary,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: colors.primary,
   },
   joinText: {
-    color: colors.onPrimary,
+    color: colors.primary,
     fontSize: 14,
     fontWeight: "600",
   },

@@ -98,8 +98,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     minHeight: 48,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
+    borderColor: colors.inputBorder,
     backgroundColor: colors.surface,
   },
   inputRowError: {
