@@ -15,4 +15,5 @@ public static class ApiErrorCodes
     public const string EmailDeliveryFailed = "EMAIL_DELIVERY_FAILED";
     public const string Unauthorized = "UNAUTHORIZED";
     public const string NotFound = "NOT_FOUND";
+    public const string Forbidden = "FORBIDDEN";
 }

@@ -601,7 +601,9 @@ paths:
       summary: Send a message to a direct conversation
       description: |
         Retrying with the same sender and client_message_id returns the original
-        message without creating another message or rebroadcasting it.
+        message without creating another message or rebroadcasting it. Text
+        messages are supported; requests containing a file currently return
+        501 ATTACHMENTS_NOT_IMPLEMENTED.
       requestBody:
         required: true
         content:
@@ -633,6 +635,8 @@ paths:
           description: The attached file exceeds the 10 MiB limit (FILE_TOO_LARGE).
         '415':
           description: The attached file type is not allowed (UNSUPPORTED_FILE_TYPE).
+        '501':
+          description: File attachments are not currently supported (ATTACHMENTS_NOT_IMPLEMENTED).
 
   /channels/{channel_id}/messages:
     parameters:
@@ -690,7 +694,9 @@ paths:
       summary: Send a message to a channel
       description: |
         Retrying with the same sender and client_message_id returns the original
-        message without creating another message or rebroadcasting it.
+        message without creating another message or rebroadcasting it. Text
+        messages are supported; requests containing a file currently return
+        501 ATTACHMENTS_NOT_IMPLEMENTED.
       requestBody:
         required: true
         content:
@@ -722,6 +728,8 @@ paths:
           description: The attached file exceeds the 10 MiB limit (FILE_TOO_LARGE).
         '415':
           description: The attached file type is not allowed (UNSUPPORTED_FILE_TYPE).
+        '501':
+          description: File attachments are not currently supported (ATTACHMENTS_NOT_IMPLEMENTED).
 
   /messages/{message_id}:
     parameters:
@@ -977,6 +985,8 @@ components:
         - NOT_A_MEMBER
         - OWNER_MUST_TRANSFER
         - MESSAGE_DELETED
+        - CLIENT_MESSAGE_ID_CONFLICT
+        - ATTACHMENTS_NOT_IMPLEMENTED
         - FILE_TOO_LARGE
         - UNSUPPORTED_FILE_TYPE
       x-enumDescriptions:
@@ -994,6 +1004,8 @@ components:
         NOT_A_MEMBER: User is not a member of this channel.
         OWNER_MUST_TRANSFER: Channel owner must transfer ownership first.
         MESSAGE_DELETED: Deleted messages cannot be edited.
+        CLIENT_MESSAGE_ID_CONFLICT: A client message ID was reused for a different conversation or channel.
+        ATTACHMENTS_NOT_IMPLEMENTED: File attachments are not currently supported.
         FILE_TOO_LARGE: Attachment exceeds the maximum allowed size.
         UNSUPPORTED_FILE_TYPE: Attachment file type is not allowed.
     RegisterRequest:
