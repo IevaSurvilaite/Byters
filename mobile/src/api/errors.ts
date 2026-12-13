@@ -7,6 +7,8 @@ function messageByStatus(status: number | undefined): string {
       return text.errors.byCode.VALIDATION_ERROR;
     case 401:
       return text.errors.byCode.UNAUTHORIZED;
+    case 403:
+      return text.errors.byCode.FORBIDDEN;
     case 404:
       return text.errors.notFoundOrUnsupported;
     case 429:

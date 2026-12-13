@@ -15,14 +15,20 @@ interface ConversationListProps {
   error?: string;
   isRefreshing: boolean;
   onRefresh: () => void;
+  onOpenChannel: (channelId: number, name: string) => void;
 }
 
-const EMPTY_STATE: Record<ConversationTab, { title: string; description: string }> = {
+const EMPTY_STATE: Record<
+  ConversationTab,
+  { icon: "message-circle" | "hash"; title: string; description: string }
+> = {
   direct: {
+    icon: "message-circle",
     title: text.conversations.emptyDirectTitle,
     description: text.conversations.emptyDirectDescription,
   },
   channel: {
+    icon: "hash",
     title: text.conversations.emptyChannelsTitle,
     description: text.conversations.emptyChannelsDescription,
   },
@@ -33,13 +39,18 @@ function Separator() {
 }
 
 export function ConversationList(props: ConversationListProps) {
-  const { tab, conversations, error, isRefreshing, onRefresh } = props;
+  const { tab, conversations, error, isRefreshing, onRefresh, onOpenChannel } = props;
 
   return (
     <FlatList
       data={conversations}
       keyExtractor={conversationKey}
-      renderItem={({ item }) => <ConversationRow conversation={item} />}
+      renderItem={({ item }) => (
+        <ConversationRow
+          conversation={item}
+          onPress={item.type === "channel" ? () => onOpenChannel(item.channel_id, item.title) : undefined}
+        />
+      )}
       ItemSeparatorComponent={Separator}
       refreshControl={
         <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} colors={[colors.primary]} />
@@ -54,7 +65,7 @@ export function ConversationList(props: ConversationListProps) {
 const styles = StyleSheet.create({
   separator: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 76,
+    marginLeft: 72,
     backgroundColor: colors.border,
   },
   inlineError: {

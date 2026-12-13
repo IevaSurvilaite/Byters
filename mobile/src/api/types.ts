@@ -9,7 +9,11 @@ export type ErrorCode =
   | "INVALID_VERIFICATION_TOKEN"
   | "EMAIL_DELIVERY_FAILED"
   | "UNAUTHORIZED"
-  | "NOT_FOUND";
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "NOT_A_MEMBER"
+  | "CHANNEL_NAME_TAKEN"
+  | "OWNER_MUST_TRANSFER";
 
 export interface ApiErrorBody {
   error: ErrorCode;
@@ -77,4 +81,33 @@ export type Conversation = DirectConversation | ChannelConversation;
 export interface ConversationPage {
   items: Conversation[];
   next_cursor: string | null;
+}
+
+export interface CreateChannelRequest {
+  name: string;
+  description?: string;
+}
+
+/** A public channel as seen by the current user. */
+export interface Channel {
+  id: number;
+  name: string;
+  description: string | null;
+  member_count: number;
+  is_member: boolean;
+  created_at: IsoDateTime;
+}
+
+/** GET /channels: ordered by channel ID; next_cursor is null on the last page. */
+export interface ChannelPage {
+  items: Channel[];
+  next_cursor: string | null;
+}
+
+export type ChannelRole = "owner" | "member";
+
+export interface ChannelMember {
+  user: PublicUser;
+  role: ChannelRole;
+  joined_at: IsoDateTime;
 }

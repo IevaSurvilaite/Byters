@@ -1,14 +1,18 @@
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { NavigationContainer } from "@react-navigation/native";
+import { NavigationContainer, type NavigatorScreenParams } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { StatusBar } from "expo-status-bar";
 import { useAuth } from "../auth/AuthContext";
 import { LoginScreen } from "../screens/LoginScreen";
 import { RegisterScreen } from "../screens/RegisterScreen";
 import { CheckEmailScreen } from "../screens/CheckEmailScreen";
 import { VerifyEmailScreen } from "../screens/VerifyEmailScreen";
 import { readVerificationTokenFromUrl } from "../auth/verificationLink";
-import { ConversationsScreen } from "../screens/ConversationsScreen";
+import { MainTabs, type MainTabParamList } from "./MainTabs";
+import { ChannelCatalogScreen } from "../screens/ChannelCatalogScreen";
+import { CreateChannelScreen } from "../screens/CreateChannelScreen";
+import { ChannelInfoScreen } from "../screens/ChannelInfoScreen";
 import { text } from "../translations";
 import { colors } from "../theme";
 
@@ -19,11 +23,22 @@ export type AuthStackParamList = {
 };
 
 export type AppStackParamList = {
-  Conversations: undefined;
+  Main: NavigatorScreenParams<MainTabParamList>;
+  ChannelCatalog: undefined;
+  CreateChannel: undefined;
+  ChannelInfo: { channelId: number; name: string };
 };
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const AppStack = createNativeStackNavigator<AppStackParamList>();
+
+/** Pushed screens share the violet header of the main tabs. */
+const appHeaderOptions = {
+  headerStyle: { backgroundColor: colors.header },
+  headerTintColor: colors.onHeader,
+  headerTitleStyle: { fontWeight: "600" as const },
+  headerShadowVisible: false,
+};
 
 export function RootNavigator() {
   const { status } = useAuth();
@@ -45,12 +60,25 @@ export function RootNavigator() {
 
   return (
     <NavigationContainer>
+      {/* Every screen starts with the violet band, so the status bar text is light. */}
+      <StatusBar style="light" />
       {status === "signedIn" ? (
-        <AppStack.Navigator>
+        <AppStack.Navigator screenOptions={appHeaderOptions}>
+          <AppStack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
           <AppStack.Screen
-            name="Conversations"
-            component={ConversationsScreen}
-            options={{ title: text.conversations.title }}
+            name="ChannelCatalog"
+            component={ChannelCatalogScreen}
+            options={{ title: text.channels.catalogTitle }}
+          />
+          <AppStack.Screen
+            name="CreateChannel"
+            component={CreateChannelScreen}
+            options={{ title: text.channels.createTitle }}
+          />
+          <AppStack.Screen
+            name="ChannelInfo"
+            component={ChannelInfoScreen}
+            options={({ route }) => ({ title: text.conversations.channelTitle(route.params.name) })}
           />
         </AppStack.Navigator>
       ) : (

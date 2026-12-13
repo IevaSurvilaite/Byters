@@ -17,8 +17,7 @@ const styles = StyleSheet.create({
   box: {
     marginBottom: 16,
     padding: 12,
-    borderRadius: 8,
-    backgroundColor: "#FDECEC",
+    backgroundColor: colors.errorBackground,
   },
   text: {
     color: colors.error,

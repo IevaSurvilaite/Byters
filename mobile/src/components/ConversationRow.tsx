@@ -1,35 +1,32 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { Conversation } from "../api/types";
 import { conversationTitle } from "../formatting/format";
 import { text } from "../translations";
 import { colors } from "../theme";
+import { Avatar } from "./Avatar";
 
 interface ConversationRowProps {
   conversation: Conversation;
-}
-
-function avatarLetter(conversation: Conversation): string {
-  return conversation.type === "channel"
-    ? text.conversations.channelAvatar
-    : conversation.participant.display_name.charAt(0).toUpperCase();
+  /** Channels open their info screen; direct chats are not pressable until messages exist. */
+  onPress?: () => void;
 }
 
 /**
- * Not pressable yet: the chat screen comes back once the server has messages.
+ * The chat screen comes back once the server has messages.
  * Until then last_message is always null, so every row shows "no messages".
  */
-export function ConversationRow({ conversation }: ConversationRowProps) {
+export function ConversationRow({ conversation, onPress }: ConversationRowProps) {
   const title = conversationTitle(conversation);
 
   return (
-    <View
-      accessible
+    <Pressable
+      accessibilityRole={onPress ? "button" : undefined}
       accessibilityLabel={text.conversations.rowLabel(title, text.preview.noMessages)}
-      style={styles.row}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <View style={[styles.avatar, conversation.type === "channel" && styles.channelAvatar]}>
-        <Text style={styles.avatarText}>{avatarLetter(conversation)}</Text>
-      </View>
+      <Avatar label={title} size={44} />
 
       <View style={styles.body}>
         <Text style={styles.title} numberOfLines={1}>
@@ -39,7 +36,7 @@ export function ConversationRow({ conversation }: ConversationRowProps) {
           {text.preview.noMessages}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -50,23 +47,10 @@ const styles = StyleSheet.create({
     minHeight: 72,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
   },
-  avatar: {
-    width: 48,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 24,
-    backgroundColor: colors.primary,
-  },
-  channelAvatar: {
-    backgroundColor: colors.title,
-  },
-  avatarText: {
-    color: colors.onPrimary,
-    fontSize: 20,
-    fontWeight: "700",
+  pressed: {
+    backgroundColor: colors.segment,
   },
   body: {
     flex: 1,
@@ -81,6 +65,5 @@ const styles = StyleSheet.create({
     marginTop: 2,
     color: colors.muted,
     fontSize: 14,
-    fontStyle: "italic",
   },
 });
