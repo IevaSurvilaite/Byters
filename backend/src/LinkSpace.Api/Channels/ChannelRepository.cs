@@ -96,10 +96,17 @@ public sealed class ChannelRepository(AppDbContext db) : IChannelRepository
         }
     }
 
-    public Task RemoveMemberAsync(long channelId, long userId, CancellationToken cancellationToken) =>
-        db.ChannelMembers
-            .Where(member => member.ChannelId == channelId && member.UserId == userId)
+    public async Task<bool> RemoveMemberAsync(long channelId, long userId, CancellationToken cancellationToken)
+    {
+        // BR-6: the role is checked in the same DELETE statement. If ownership was transferred
+        // to this user after the service checked the role, the owner row is not deleted.
+        var removed = await db.ChannelMembers
+            .Where(member => member.ChannelId == channelId
+                && member.UserId == userId
+                && member.Role == ChannelMemberRole.Member)
             .ExecuteDeleteAsync(cancellationToken);
+        return removed == 1;
+    }
 
     public async Task<bool> TransferOwnershipAsync(
         long channelId, long currentOwnerId, long newOwnerId, CancellationToken cancellationToken)

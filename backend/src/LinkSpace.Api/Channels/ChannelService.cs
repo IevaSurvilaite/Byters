@@ -70,7 +70,7 @@ public sealed class ChannelService(IChannelRepository repository) : IChannelServ
             throw new OwnerMustTransferException();
         }
 
-        await repository.RemoveMemberAsync(channelId, currentUserId, cancellationToken);
+        await RemoveRegularMemberAsync(channelId, currentUserId, Messages.NotAMember, cancellationToken);
     }
 
     public async Task<IReadOnlyList<ChannelMemberResponse>> ListMembersAsync(
@@ -120,7 +120,29 @@ public sealed class ChannelService(IChannelRepository repository) : IChannelServ
             throw new ChannelNotFoundException(Messages.MemberNotFound);
         }
 
-        await repository.RemoveMemberAsync(channelId, userId, cancellationToken);
+        await RemoveRegularMemberAsync(channelId, userId, Messages.MemberNotFound, cancellationToken);
+    }
+
+    /// <summary>
+    /// Removes a regular member. The role may change between our check and the delete
+    /// (a parallel ownership transfer), so if nothing was deleted we find out why.
+    /// </summary>
+    private async Task RemoveRegularMemberAsync(
+        long channelId, long userId, string notFoundMessage, CancellationToken cancellationToken)
+    {
+        if (await repository.RemoveMemberAsync(channelId, userId, cancellationToken))
+        {
+            return;
+        }
+
+        var member = await repository.FindMemberAsync(channelId, userId, cancellationToken);
+        if (member?.Role == ChannelMemberRole.Owner)
+        {
+            // BR-6 / BR-13: the user has just become the owner, so they cannot be removed.
+            throw new OwnerMustTransferException();
+        }
+
+        throw new ChannelNotFoundException(notFoundMessage);
     }
 
     public async Task<ChannelMemberResponse> TransferOwnershipAsync(
