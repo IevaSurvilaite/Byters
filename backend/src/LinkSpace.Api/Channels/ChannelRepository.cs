@@ -124,6 +124,14 @@ public sealed class ChannelRepository(AppDbContext db) : IChannelRepository
                 setters => setters.SetProperty(member => member.Role, ChannelMemberRole.Member),
                 cancellationToken);
 
+        // A parallel request has already changed the owner: stop before promoting anyone,
+        // otherwise the database would see two owners and reject the update.
+        if (demoted != 1)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
         var promoted = await db.ChannelMembers
             .Where(member => member.ChannelId == channelId
                 && member.UserId == newOwnerId
@@ -132,8 +140,8 @@ public sealed class ChannelRepository(AppDbContext db) : IChannelRepository
                 setters => setters.SetProperty(member => member.Role, ChannelMemberRole.Owner),
                 cancellationToken);
 
-        // If another request changed the roles meanwhile, nothing is saved.
-        if (demoted != 1 || promoted != 1)
+        // The new owner left the channel meanwhile: undo the demotion as well.
+        if (promoted != 1)
         {
             await transaction.RollbackAsync(cancellationToken);
             return false;
