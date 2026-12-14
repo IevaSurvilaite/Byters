@@ -1,4 +1,3 @@
-using System.Net.Mail;
 using System.Security.Claims;
 using LinkSpace.Api;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -34,7 +33,7 @@ public static class AuthEndpoints
                 {
                     registered = await service.RegisterAsync(request, cancellationToken);
                 }
-                catch (SmtpException exception)
+                catch (EmailDeliveryException exception)
                 {
                     logger.LogError(exception, "Failed to send a verification email during registration.");
                     return VerificationEmailDeliveryError();
@@ -149,7 +148,7 @@ public static class AuthEndpoints
                 {
                     await service.RequestVerificationEmailAsync(request.Email, cancellationToken);
                 }
-                catch (SmtpException exception)
+                catch (EmailDeliveryException exception)
                 {
                     logger.LogError(exception, "Failed to resend a verification email.");
                     return VerificationEmailDeliveryError();

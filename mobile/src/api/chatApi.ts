@@ -1,0 +1,44 @@
+import type {
+  Channel,
+  ChannelMember,
+  ChannelPage,
+  ChatMessage,
+  ConversationPage,
+  ConversationRef,
+  CreateChannelRequest,
+  DirectConversation,
+  LoginRequest,
+  MessagePage,
+  MessagePageQuery,
+  MessageResponse,
+  RegisterRequest,
+  SendMessageRequest,
+  Session,
+} from "./types";
+
+/** Endpoints of the merged and pending backend modules; add more as they are merged. */
+export interface ChatApi {
+  login(body: LoginRequest): Promise<Session>;
+  register(body: RegisterRequest): Promise<MessageResponse>;
+  resendVerification(email: string): Promise<MessageResponse>;
+  verifyEmail(token: string): Promise<Session>;
+  logout(): Promise<void>;
+  /** Needs the conversation list on the server; until it is merged it fails with 404. */
+  getConversations(cursor?: string): Promise<ConversationPage>;
+  createDirectConversation(userId: number): Promise<DirectConversation>;
+  listChannels(cursor?: string): Promise<ChannelPage>;
+  createChannel(body: CreateChannelRequest): Promise<Channel>;
+  getChannel(channelId: number): Promise<Channel>;
+  joinChannel(channelId: number): Promise<ChannelMember>;
+  leaveChannel(channelId: number): Promise<void>;
+  /** Only channel members may list members; others get 403 NOT_A_MEMBER. */
+  listChannelMembers(channelId: number): Promise<ChannelMember[]>;
+  /** Only the owner may remove members, and not themselves (409 OWNER_MUST_TRANSFER). */
+  removeChannelMember(channelId: number, userId: number): Promise<void>;
+  /** Only participants or channel members may read and write (BR-12). */
+  getMessages(conversation: ConversationRef, query?: MessagePageQuery): Promise<MessagePage>;
+  sendMessage(conversation: ConversationRef, body: SendMessageRequest): Promise<ChatMessage>;
+  /** Only the author may edit; deleted messages give 409 MESSAGE_DELETED (BR-9). */
+  editMessage(messageId: number, content: string): Promise<ChatMessage>;
+  deleteMessage(messageId: number): Promise<void>;
+}

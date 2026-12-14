@@ -17,7 +17,7 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSende
         if (string.IsNullOrWhiteSpace(settings.Host) ||
             string.IsNullOrWhiteSpace(settings.FromAddress))
         {
-            throw new InvalidOperationException(
+            throw new EmailDeliveryException(
                 "Configure Email:Smtp:Host and Email:Smtp:FromAddress before sending email.");
         }
 
@@ -46,6 +46,13 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSende
             client.Credentials = new NetworkCredential(settings.Username, settings.Password);
         }
 
-        await client.SendMailAsync(message, cancellationToken);
+        try
+        {
+            await client.SendMailAsync(message, cancellationToken);
+        }
+        catch (SmtpException exception)
+        {
+            throw new EmailDeliveryException("Failed to send the verification email.", exception);
+        }
     }
 }
