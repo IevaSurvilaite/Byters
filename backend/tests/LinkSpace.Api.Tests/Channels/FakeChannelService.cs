@@ -93,6 +93,14 @@ public sealed class FakeChannelService : IChannelService
         return Task.CompletedTask;
     }
 
+    public Task<ChannelMemberResponse> TransferOwnershipAsync(
+        long currentUserId, long channelId, long newOwnerId, CancellationToken cancellationToken)
+    {
+        Record(currentUserId, channelId);
+        RequestedMemberUserId = newOwnerId;
+        return Task.FromResult(MemberResult);
+    }
+
     private void Record(long currentUserId, long? channelId)
     {
         Calls++;

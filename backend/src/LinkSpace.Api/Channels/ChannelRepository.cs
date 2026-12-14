@@ -96,10 +96,60 @@ public sealed class ChannelRepository(AppDbContext db) : IChannelRepository
         }
     }
 
-    public Task RemoveMemberAsync(long channelId, long userId, CancellationToken cancellationToken) =>
-        db.ChannelMembers
-            .Where(member => member.ChannelId == channelId && member.UserId == userId)
+    public async Task<bool> RemoveMemberAsync(long channelId, long userId, CancellationToken cancellationToken)
+    {
+        // BR-6: the role is checked in the same DELETE statement. If ownership was transferred
+        // to this user after the service checked the role, the owner row is not deleted.
+        var removed = await db.ChannelMembers
+            .Where(member => member.ChannelId == channelId
+                && member.UserId == userId
+                && member.Role == ChannelMemberRole.Member)
             .ExecuteDeleteAsync(cancellationToken);
+        return removed == 1;
+    }
+
+    public async Task<bool> TransferOwnershipAsync(
+        long channelId, long currentOwnerId, long newOwnerId, CancellationToken cancellationToken)
+    {
+        // BR-6: both changes succeed together or neither does, so the channel never
+        // ends up without an owner. The old owner is demoted first because the database
+        // allows only one owner per channel at any moment.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var demoted = await db.ChannelMembers
+            .Where(member => member.ChannelId == channelId
+                && member.UserId == currentOwnerId
+                && member.Role == ChannelMemberRole.Owner)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(member => member.Role, ChannelMemberRole.Member),
+                cancellationToken);
+
+        // A parallel request has already changed the owner: stop before promoting anyone,
+        // otherwise the database would see two owners and reject the update.
+        if (demoted != 1)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        var promoted = await db.ChannelMembers
+            .Where(member => member.ChannelId == channelId
+                && member.UserId == newOwnerId
+                && member.Role == ChannelMemberRole.Member)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(member => member.Role, ChannelMemberRole.Owner),
+                cancellationToken);
+
+        // The new owner left the channel meanwhile: undo the demotion as well.
+        if (promoted != 1)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
 
     private static bool IsUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
