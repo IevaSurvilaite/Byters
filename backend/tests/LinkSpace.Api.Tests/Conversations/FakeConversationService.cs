@@ -10,6 +10,9 @@ public sealed class FakeConversationService : IConversationService
     public int Calls { get; private set; }
     public long? RequestedCurrentUserId { get; private set; }
     public long? RequestedOtherUserId { get; private set; }
+    public ConversationPageResponse PageResult { get; set; } = new([], null);
+    public int? RequestedOffset { get; private set; }
+    public int? RequestedPageSize { get; private set; }
 
     public void Reset()
     {
@@ -18,6 +21,19 @@ public sealed class FakeConversationService : IConversationService
         Calls = 0;
         RequestedCurrentUserId = null;
         RequestedOtherUserId = null;
+        PageResult = new ConversationPageResponse([], null);
+        RequestedOffset = null;
+        RequestedPageSize = null;
+    }
+
+    public Task<ConversationPageResponse> ListConversationsAsync(
+        long currentUserId, int offset, int pageSize, CancellationToken cancellationToken)
+    {
+        Calls++;
+        RequestedCurrentUserId = currentUserId;
+        RequestedOffset = offset;
+        RequestedPageSize = pageSize;
+        return Task.FromResult(PageResult);
     }
 
     public Task<DirectConversationResult> CreateOrGetDirectConversationAsync(

@@ -8,6 +8,9 @@ public sealed class FakeConversationRepository : IConversationRepository
 {
     public Dictionary<long, User> Users { get; } = [];
     public List<PrivateConversation> Conversations { get; } = [];
+    public List<DirectConversationRow> DirectRows { get; } = [];
+    public List<ChannelConversationRow> ChannelRows { get; } = [];
+    public Dictionary<long, Message> Messages { get; } = [];
     public int AddCalls { get; private set; }
 
     /// <summary>
@@ -34,6 +37,21 @@ public sealed class FakeConversationRepository : IConversationRepository
         long user1Id, long user2Id, CancellationToken cancellationToken) =>
         Task.FromResult(Conversations.SingleOrDefault(conversation =>
             conversation.User1Id == user1Id && conversation.User2Id == user2Id));
+
+    public Task<IReadOnlyList<DirectConversationRow>> ListDirectConversationsAsync(
+        long userId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DirectConversationRow>>(DirectRows);
+
+    public Task<IReadOnlyList<ChannelConversationRow>> ListChannelConversationsAsync(
+        long userId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ChannelConversationRow>>(ChannelRows);
+
+    public Task<IReadOnlyList<Message>> FindMessagesAsync(
+        IReadOnlyCollection<long> messageIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Message>>(messageIds
+            .Where(Messages.ContainsKey)
+            .Select(id => Messages[id])
+            .ToList());
 
     public Task<PrivateConversation> AddDirectConversationAsync(
         long user1Id, long user2Id, CancellationToken cancellationToken)
