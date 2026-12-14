@@ -113,7 +113,8 @@ export function ChannelInfoScreen({ navigation, route }: Props) {
     if (!channel) return;
     show(
       confirmation(text.channels.leaveConfirmTitle, text.channels.leaveConfirmMessage(channel.name), text.channels.leave, () =>
-        void leave().then((left) => left && navigation.goBack()),
+        // Back to the main tabs: the channel chat behind this screen is no longer allowed (BR-8).
+        void leave().then((left) => left && navigation.popToTop()),
       ),
     );
   };
