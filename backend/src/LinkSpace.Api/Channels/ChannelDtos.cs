@@ -18,6 +18,13 @@ public sealed record AddChannelMemberRequest
     public long UserId { get; init; }
 }
 
+/// <summary>Request body for transferring ownership (openapi: TransferOwnershipRequest).</summary>
+public sealed record TransferOwnershipRequest
+{
+    [JsonPropertyName(Fields.UserId)]
+    public long UserId { get; init; }
+}
+
 /// <summary>A channel as seen by the current user (openapi: Channel).</summary>
 public sealed record ChannelResponse(
     long Id,

@@ -27,6 +27,9 @@ public static class ChannelConstants
         public const string InvalidUserId = "Nurodykite teisingą vartotojo ID.";
         public const string UserNotFound = "Vartotojas nerastas.";
         public const string MemberNotFound = "Šis vartotojas nėra kanalo narys.";
+        public const string OnlyOwnerCanTransfer = "Savininko teises perduoti gali tik kanalo savininkas.";
+        public const string NewOwnerMustBeMember = "Naujas savininkas turi būti šio kanalo narys.";
+        public const string AlreadyOwner = "Jūs jau esate šio kanalo savininkas.";
         public const string OwnerMustTransfer =
             "Kanalo savininkas negali išeiti, kol neperdavė savininko teisių kitam nariui.";
     }
@@ -68,6 +71,7 @@ public static class ChannelConstants
         public const string Leave = "/{channelId:long}/leave";
         public const string Members = "/{channelId:long}/members";
         public const string Member = "/{channelId:long}/members/{userId:long}";
+        public const string Owner = "/{channelId:long}/owner";
     }
 
     public static class OpenApi
@@ -89,5 +93,7 @@ public static class ChannelConstants
         public const string AddMemberSummary = "Add a user to a channel";
         public const string RemoveMemberName = "RemoveChannelMember";
         public const string RemoveMemberSummary = "Remove a member from a channel";
+        public const string TransferOwnershipName = "TransferChannelOwnership";
+        public const string TransferOwnershipSummary = "Transfer channel ownership";
     }
 }

@@ -99,7 +99,7 @@ public sealed class ChannelMemberEndpointTests(ConversationModuleApiFactory fact
     [Fact]
     public async Task AddMember_ReturnsForbiddenForNonOwner()
     {
-        _service.ExceptionToThrow = new NotChannelOwnerException();
+        _service.ExceptionToThrow = new NotChannelOwnerException(ChannelConstants.Messages.OnlyOwnerCanManageMembers);
         using var request = ConversationModuleApiFactory.AuthenticatedRequest(
             HttpMethod.Post, MembersUrl, new { user_id = 7 });
 

@@ -13,6 +13,12 @@ public sealed class FakeChannelRepository : IChannelRepository
     /// <summary>Simulates the same user joining from another device at the same moment.</summary>
     public bool SimulateParallelJoin { get; set; }
 
+    /// <summary>Runs right before a member row is deleted, to simulate a parallel request changing roles.</summary>
+    public Action? BeforeRemoveMember { get; set; }
+
+    /// <summary>Runs right before ownership is transferred, to simulate a parallel request.</summary>
+    public Action? BeforeTransfer { get; set; }
+
     public void AddUser(long id, string displayName) =>
         Users[id] = new User
         {
@@ -90,11 +96,34 @@ public sealed class FakeChannelRepository : IChannelRepository
         return Task.CompletedTask;
     }
 
-    public Task RemoveMemberAsync(long channelId, long userId, CancellationToken cancellationToken)
+    public Task<bool> RemoveMemberAsync(long channelId, long userId, CancellationToken cancellationToken)
     {
-        Members.RemoveAll(member => member.ChannelId == channelId && member.UserId == userId);
-        return Task.CompletedTask;
+        BeforeRemoveMember?.Invoke();
+        var removed = Members.RemoveAll(member => member.ChannelId == channelId
+            && member.UserId == userId
+            && member.Role == ChannelMemberRole.Member);
+        return Task.FromResult(removed == 1);
     }
+
+    public Task<bool> TransferOwnershipAsync(
+        long channelId, long currentOwnerId, long newOwnerId, CancellationToken cancellationToken)
+    {
+        BeforeTransfer?.Invoke();
+        var currentOwner = FindRow(channelId, currentOwnerId, ChannelMemberRole.Owner);
+        var newOwner = FindRow(channelId, newOwnerId, ChannelMemberRole.Member);
+        if (currentOwner is null || newOwner is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        currentOwner.Role = ChannelMemberRole.Member;
+        newOwner.Role = ChannelMemberRole.Owner;
+        return Task.FromResult(true);
+    }
+
+    private ChannelMember? FindRow(long channelId, long userId, ChannelMemberRole role) =>
+        Members.SingleOrDefault(member =>
+            member.ChannelId == channelId && member.UserId == userId && member.Role == role);
 
     private ChannelResponse ToResponse(Channel channel, long currentUserId) =>
         new(channel.Id,

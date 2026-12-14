@@ -80,6 +80,15 @@ public static class ChannelEndpoints
             .Produces<ApiErrorResponse>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorResponse>(StatusCodes.Status409Conflict);
 
+        channels.MapPut(Routes.Owner, TransferOwnershipAsync)
+            .WithName(OpenApi.TransferOwnershipName)
+            .WithSummary(OpenApi.TransferOwnershipSummary)
+            .Produces<ChannelMemberResponse>(StatusCodes.Status200OK)
+            .Produces<ApiErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ApiErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ApiErrorResponse>(StatusCodes.Status404NotFound);
+
         return app;
     }
 
@@ -255,12 +264,36 @@ public static class ChannelEndpoints
         }
     }
 
+    private static async Task<Results<Ok<ChannelMemberResponse>, JsonHttpResult<ApiErrorResponse>>> TransferOwnershipAsync(
+        long channelId,
+        TransferOwnershipRequest request,
+        ClaimsPrincipal principal,
+        IChannelService service,
+        CancellationToken cancellationToken)
+    {
+        if (request.UserId <= 0)
+        {
+            return ValidationError(Fields.UserId, Messages.InvalidUserId);
+        }
+
+        try
+        {
+            return TypedResults.Ok(await service.TransferOwnershipAsync(
+                CurrentUserId(principal), channelId, request.UserId, cancellationToken));
+        }
+        catch (ChannelException exception)
+        {
+            return ToErrorResult(exception);
+        }
+    }
+
     private static long CurrentUserId(ClaimsPrincipal principal) =>
         long.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     /// <summary>Turns a business error from the service into the HTTP status and error code from the API contract.</summary>
     private static JsonHttpResult<ApiErrorResponse> ToErrorResult(ChannelException exception) => exception switch
     {
+        ChannelValidationException validation => ValidationError(validation.Field, validation.Message),
         ChannelNotFoundException => Error(ApiErrorCodes.NotFound, exception.Message, StatusCodes.Status404NotFound),
         NotAChannelMemberException => Error(ErrorCodes.NotAMember, exception.Message, StatusCodes.Status403Forbidden),
         NotChannelOwnerException => Error(ErrorCodes.Forbidden, exception.Message, StatusCodes.Status403Forbidden),
