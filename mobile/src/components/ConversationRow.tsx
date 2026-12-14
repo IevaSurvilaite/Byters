@@ -7,22 +7,17 @@ import { Avatar } from "./Avatar";
 
 interface ConversationRowProps {
   conversation: Conversation;
-  /** Channels open their info screen; direct chats are not pressable until messages exist. */
-  onPress?: () => void;
+  onPress: () => void;
 }
 
-/**
- * The chat screen comes back once the server has messages.
- * Until then last_message is always null, so every row shows "no messages".
- */
+/** The server does not send last_message yet, so every row shows "no messages". */
 export function ConversationRow({ conversation, onPress }: ConversationRowProps) {
   const title = conversationTitle(conversation);
 
   return (
     <Pressable
-      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityRole="button"
       accessibilityLabel={text.conversations.rowLabel(title, text.preview.noMessages)}
-      disabled={!onPress}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >

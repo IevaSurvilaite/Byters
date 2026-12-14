@@ -1,9 +1,12 @@
+import type { MockRealtime } from "../realtime/mockRealtime";
 import { ApiError } from "./apiError";
 import type { ChatApi } from "./chatApi";
 import type {
   Channel,
   ChannelConversation,
   ChannelMember,
+  ChatMessage,
+  ConversationRef,
   DirectConversation,
   ErrorCode,
   PublicUser,
@@ -16,6 +19,9 @@ const WRONG_PASSWORD = "neteisingas";
 const TAKEN_EMAIL = "uzimtas@test.lt";
 const UNVERIFIED_EMAIL = "nepatvirtintas@test.lt";
 const INVALID_VERIFICATION_TOKEN = "netinkamas";
+const MESSAGE_MAX_LENGTH = 4000;
+const PAGE_SIZE = 30;
+const REPLY_DELAY_MS = 1500;
 
 const OTHER_USERS: PublicUser[] = [
   { id: 2, display_name: "Ana Petraitė" },
@@ -47,8 +53,12 @@ function member(user: PublicUser, role: ChannelMember["role"], minutes: number):
   return { user, role, joined_at: minutesAgo(minutes) };
 }
 
+function refKey(conversation: ConversationRef): string {
+  return `${conversation.type}:${conversation.id}`;
+}
+
 /** Offline stand-in for the server, with the same rules as the real endpoints. */
-export function createMockApi(): ChatApi {
+export function createMockApi(realtime: MockRealtime): ChatApi {
   const me: User = {
     id: 1,
     email: "test@linkspace.lt",
@@ -81,6 +91,33 @@ export function createMockApi(): ChatApi {
     },
   ];
 
+  const messages = new Map<string, ChatMessage[]>();
+  let nextMessageId = 1;
+
+  function addMessage(conversation: ConversationRef, sender: PublicUser, content: string, clientId: string, minutes = 0) {
+    const list = messages.get(refKey(conversation)) ?? [];
+    const message: ChatMessage = {
+      id: nextMessageId++,
+      sender,
+      conversation_id: conversation.type === "direct" ? conversation.id : null,
+      channel_id: conversation.type === "channel" ? conversation.id : null,
+      client_message_id: clientId,
+      seq: list.length + 1,
+      content,
+      is_edited: false,
+      is_deleted: false,
+      created_at: minutesAgo(minutes),
+      edited_at: null,
+      deleted_at: null,
+    };
+    messages.set(refKey(conversation), [...list, message]);
+    return message;
+  }
+
+  addMessage({ type: "direct", id: 1 }, OTHER_USERS[0], "Labas! Ar jau matei naują dizainą?", "seed-1", 90);
+  addMessage({ type: "direct", id: 1 }, mePublic(), "Dar ne, tuoj pažiūrėsiu.", "seed-2", 80);
+  addMessage({ type: "channel", id: 1 }, OTHER_USERS[0], "Sveiki visi, rytoj susitikimas 10 val.", "seed-3", 60);
+
   function session(): Session {
     return {
       access_token: "mock-token",
@@ -107,6 +144,44 @@ export function createMockApi(): ChatApi {
     };
     directConversations.push(created);
     return created;
+  }
+
+  /** BR-12: only participants of a direct chat or members of a channel may read and write. */
+  function ensureAccess(conversation: ConversationRef): void {
+    if (conversation.type === "direct") {
+      if (!directConversations.some((item) => item.id === conversation.id)) {
+        throw serverError(404, "NOT_FOUND");
+      }
+      return;
+    }
+    if (!myMembership(findChannel(conversation.id))) throw serverError(403, "NOT_A_MEMBER");
+  }
+
+  function refOf(message: ChatMessage): ConversationRef {
+    return message.conversation_id !== null
+      ? { type: "direct", id: message.conversation_id }
+      : { type: "channel", id: message.channel_id ?? 0 };
+  }
+
+  function findOwnMessage(messageId: number): ChatMessage {
+    for (const list of messages.values()) {
+      const found = list.find((item) => item.id === messageId);
+      if (found) {
+        ensureAccess(refOf(found));
+        if (found.sender.id !== me.id) throw serverError(403, "FORBIDDEN");
+        return found;
+      }
+    }
+    throw serverError(404, "NOT_FOUND");
+  }
+
+  function replace(updated: ChatMessage): void {
+    const key = refKey(refOf(updated));
+    messages.set(key, (messages.get(key) ?? []).map((item) => (item.id === updated.id ? updated : item)));
+  }
+
+  function validateContent(content: string): void {
+    if (!content.trim() || content.length > MESSAGE_MAX_LENGTH) throw serverError(400, "VALIDATION_ERROR");
   }
 
   function findChannel(channelId: number): MockChannel {
@@ -242,6 +317,72 @@ export function createMockApi(): ChatApi {
         throw serverError(404, "NOT_FOUND");
       }
       channel.members = channel.members.filter((item) => item.user.id !== userId);
+    },
+    async getMessages(conversation, query = {}) {
+      await delay();
+      ensureAccess(conversation);
+      const all = messages.get(refKey(conversation)) ?? [];
+      const limit = query.limit ?? PAGE_SIZE;
+      if (query.after_seq !== undefined) {
+        const newer = all.filter((item) => item.seq > (query.after_seq ?? 0));
+        const items = newer.slice(0, limit);
+        const hasNewer = newer.length > limit;
+        return {
+          items,
+          has_older: false,
+          next_before_seq: null,
+          has_newer: hasNewer,
+          next_after_seq: hasNewer ? items[items.length - 1].seq : null,
+        };
+      }
+      const older = query.before_seq !== undefined ? all.filter((item) => item.seq < (query.before_seq ?? 0)) : all;
+      const items = older.slice(-limit);
+      const hasOlder = older.length > limit;
+      return {
+        items,
+        has_older: hasOlder,
+        next_before_seq: hasOlder ? items[0].seq : null,
+        has_newer: false,
+        next_after_seq: null,
+      };
+    },
+    async sendMessage(conversation, { client_message_id, content }) {
+      await delay();
+      ensureAccess(conversation);
+      validateContent(content);
+      const existing = [...messages.values()].flat().find(
+        (item) => item.sender.id === me.id && item.client_message_id === client_message_id,
+      );
+      if (existing) return existing;
+
+      const created = addMessage(conversation, mePublic(), content, client_message_id);
+      realtime.emit("MessageCreated", created);
+      // Offline demo: the other person in a direct chat answers shortly after.
+      const other = directConversations.find((item) => conversation.type === "direct" && item.id === conversation.id);
+      if (other) {
+        setTimeout(() => {
+          realtime.emit("MessageCreated", addMessage(conversation, other.participant, "Gavau 👍", `reply-${created.id}`));
+        }, REPLY_DELAY_MS);
+      }
+      return created;
+    },
+    async editMessage(messageId, content) {
+      await delay();
+      validateContent(content);
+      const message = findOwnMessage(messageId);
+      if (message.is_deleted) throw serverError(409, "MESSAGE_DELETED");
+      const updated = { ...message, content, is_edited: true, edited_at: new Date().toISOString() };
+      replace(updated);
+      realtime.emit("MessageUpdated", updated);
+      return updated;
+    },
+    async deleteMessage(messageId) {
+      await delay();
+      const message = findOwnMessage(messageId);
+      if (message.is_deleted) return;
+      const deleted = { ...message, content: null, is_deleted: true, deleted_at: new Date().toISOString() };
+      replace(deleted);
+      realtime.emit("MessageDeleted", deleted);
     },
   };
 }

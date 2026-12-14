@@ -1,3 +1,4 @@
+import { Feather } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { ChannelMember } from "../api/types";
 import { text } from "../translations";
@@ -10,9 +11,11 @@ interface ChannelMemberRowProps {
   /** Given only when the current user is the owner and may remove this member. */
   onRemove?: () => void;
   isRemoving: boolean;
+  /** Opens a direct chat with this member; not given for the current user. */
+  onMessage?: () => void;
 }
 
-export function ChannelMemberRow({ member, isCurrentUser, onRemove, isRemoving }: ChannelMemberRowProps) {
+export function ChannelMemberRow({ member, isCurrentUser, onRemove, isRemoving, onMessage }: ChannelMemberRowProps) {
   const name = member.user.display_name;
 
   return (
@@ -24,6 +27,17 @@ export function ChannelMemberRow({ member, isCurrentUser, onRemove, isRemoving }
         </Text>
         {member.role === "owner" && <Text style={styles.role}>{text.channels.owner}</Text>}
       </View>
+      {onMessage && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${text.chat.writeMessage}: ${name}`}
+          onPress={onMessage}
+          hitSlop={8}
+          style={styles.messageButton}
+        >
+          <Feather name="message-circle" size={20} color={colors.primary} />
+        </Pressable>
+      )}
       {onRemove &&
         (isRemoving ? (
           <ActivityIndicator color={colors.error} />
@@ -65,8 +79,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
   },
+  messageButton: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
   removeButton: {
-    minHeight: 40,
+    minHeight: 48,
     justifyContent: "center",
     paddingHorizontal: 8,
   },

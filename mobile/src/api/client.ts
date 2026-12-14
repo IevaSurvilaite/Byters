@@ -5,9 +5,13 @@ import type {
   Channel,
   ChannelMember,
   ChannelPage,
+  ChatMessage,
   ConversationPage,
+  ConversationRef,
   DirectConversation,
+  MessagePage,
   MessageResponse,
+  SendMessageRequest,
   Session,
 } from "./types";
 
@@ -19,7 +23,7 @@ export interface HttpApiOptions {
   onUnauthorized: () => void;
 }
 
-type HttpMethod = "GET" | "POST" | "DELETE";
+type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
 
 interface RequestOptions {
   method?: HttpMethod;
@@ -42,6 +46,10 @@ function buildQuery(query: RequestOptions["query"]): string {
 function encodeBody(body: unknown): { payload?: BodyInit; contentType?: string } {
   if (body === undefined) {
     return {};
+  }
+  // fetch sets the multipart boundary itself, so no content type here.
+  if (body instanceof FormData) {
+    return { payload: body };
   }
   return { payload: JSON.stringify(body), contentType: "application/json" };
 }
@@ -70,6 +78,20 @@ function toServerError(status: number, data: unknown): ApiError {
     code: body?.error,
     details: body?.details,
   });
+}
+
+function messagesPath(conversation: ConversationRef): string {
+  return conversation.type === "direct"
+    ? `/conversations/${conversation.id}/messages`
+    : `/channels/${conversation.id}/messages`;
+}
+
+/** The server takes messages as multipart/form-data, ready for file attachments later. */
+function toFormData(body: SendMessageRequest): FormData {
+  const form = new FormData();
+  form.append("client_message_id", body.client_message_id);
+  form.append("content", body.content);
+  return form;
 }
 
 export function createHttpApi(options: HttpApiOptions): ChatApi {
@@ -147,5 +169,12 @@ export function createHttpApi(options: HttpApiOptions): ChatApi {
       request<ChannelMember[]>(`/channels/${channelId}/members`),
     removeChannelMember: (channelId, userId) =>
       request<void>(`/channels/${channelId}/members/${userId}`, { method: "DELETE" }),
+    getMessages: (conversation, query = {}) =>
+      request<MessagePage>(messagesPath(conversation), { query: { ...query } }),
+    sendMessage: (conversation, body) =>
+      request<ChatMessage>(messagesPath(conversation), { method: "POST", body: toFormData(body) }),
+    editMessage: (messageId, content) =>
+      request<ChatMessage>(`/messages/${messageId}`, { method: "PATCH", body: { content } }),
+    deleteMessage: (messageId) => request<void>(`/messages/${messageId}`, { method: "DELETE" }),
   };
 }

@@ -74,7 +74,14 @@ function ConversationsScreen({ type }: { type: ConversationTab }) {
           error={error}
           isRefreshing={isRefreshing}
           onRefresh={() => void load("refresh")}
-          onOpenChannel={(channelId, name) => navigation.navigate("ChannelInfo", { channelId, name })}
+          onOpen={(conversation) =>
+            navigation.navigate(
+              "Chat",
+              conversation.type === "direct"
+                ? { conversation: { type: "direct", id: conversation.id }, name: conversation.participant.display_name }
+                : { conversation: { type: "channel", id: conversation.channel_id }, name: conversation.title },
+            )
+          }
         />
       )}
     </View>
