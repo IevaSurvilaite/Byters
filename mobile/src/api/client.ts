@@ -13,6 +13,7 @@ import type {
   MessageResponse,
   SendMessageRequest,
   Session,
+  UserPage,
 } from "./types";
 
 export interface HttpApiOptions {
@@ -151,6 +152,8 @@ export function createHttpApi(options: HttpApiOptions): ChatApi {
     verifyEmail: (token) =>
       request<Session>("/auth/verify-email", { query: { token }, authenticated: false }),
     logout: () => request<void>("/auth/logout", { method: "POST" }),
+    deleteAccount: () => request<void>("/users/me", { method: "DELETE" }),
+    searchUsers: (query) => request<UserPage>("/users", { query: { query } }),
     getConversations: (cursor) =>
       request<ConversationPage>("/conversations", { query: { cursor } }),
     createDirectConversation: (userId) =>
@@ -169,6 +172,8 @@ export function createHttpApi(options: HttpApiOptions): ChatApi {
       request<ChannelMember[]>(`/channels/${channelId}/members`),
     removeChannelMember: (channelId, userId) =>
       request<void>(`/channels/${channelId}/members/${userId}`, { method: "DELETE" }),
+    addChannelMember: (channelId, userId) =>
+      request<ChannelMember>(`/channels/${channelId}/members`, { method: "POST", body: { user_id: userId } }),
     transferChannelOwnership: (channelId, userId) =>
       request<ChannelMember>(`/channels/${channelId}/owner`, { method: "PUT", body: { user_id: userId } }),
     getMessages: (conversation, query = {}) =>

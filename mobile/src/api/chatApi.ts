@@ -14,6 +14,7 @@ import type {
   RegisterRequest,
   SendMessageRequest,
   Session,
+  UserPage,
 } from "./types";
 
 /** Endpoints of the merged and pending backend modules; add more as they are merged. */
@@ -23,6 +24,10 @@ export interface ChatApi {
   resendVerification(email: string): Promise<MessageResponse>;
   verifyEmail(token: string): Promise<Session>;
   logout(): Promise<void>;
+  /** Not on the server yet (no endpoint in openapi.yaml); proposed as DELETE /users/me. */
+  deleteAccount(): Promise<void>;
+  /** FR-2.1: openapi.yaml searchUsers. Not on the server yet, so it gives 404 until it is. */
+  searchUsers(query: string): Promise<UserPage>;
   /** Needs the conversation list on the server; until it is merged it fails with 404. */
   getConversations(cursor?: string): Promise<ConversationPage>;
   createDirectConversation(userId: number): Promise<DirectConversation>;
@@ -35,6 +40,8 @@ export interface ChatApi {
   listChannelMembers(channelId: number): Promise<ChannelMember[]>;
   /** Only the owner may remove members, and not themselves (409 OWNER_MUST_TRANSFER). */
   removeChannelMember(channelId: number, userId: number): Promise<void>;
+  /** FR-3.4: only the owner; adding an existing member changes nothing (BR-14). */
+  addChannelMember(channelId: number, userId: number): Promise<ChannelMember>;
   /** FR-3.6: only the owner; the new owner must already be a member, the old owner stays a member. */
   transferChannelOwnership(channelId: number, userId: number): Promise<ChannelMember>;
   /** Only participants or channel members may read and write (BR-12). */

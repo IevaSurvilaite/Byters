@@ -24,6 +24,8 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   register: (data: RegisterRequest) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Deletes the account on the server, then signs out on this device. */
+  deleteAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -105,9 +107,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     applySession(null);
   }, [api, applySession, setSessionExpired]);
 
+  const deleteAccount = useCallback(async () => {
+    await api.deleteAccount();
+    await clearSession();
+    setSessionExpired(false);
+    applySession(null);
+  }, [api, applySession, setSessionExpired]);
+
   const value = useMemo(
-    () => ({ api, realtime, status, session, sessionExpired, login, register, signOut }),
-    [api, realtime, status, session, sessionExpired, login, register, signOut],
+    () => ({ api, realtime, status, session, sessionExpired, login, register, signOut, deleteAccount }),
+    [api, realtime, status, session, sessionExpired, login, register, signOut, deleteAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

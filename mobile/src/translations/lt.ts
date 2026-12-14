@@ -26,7 +26,6 @@ export const lt = {
     toLogin: "Jau turite paskyrą? Prisijunkite",
     logout: "Atsijungti",
     sessionExpired: "Sesija baigėsi. Prisijunkite iš naujo.",
-    mockModeNote: "Bandomasis režimas be serverio: tinka bet koks el. pašto adresas ir slaptažodis.",
     checkEmailTitle: "Patikrinkite el. paštą",
     checkEmailMessage: (email: string) =>
       `Patvirtinimo nuoroda išsiųsta adresu ${email}. Atidarykite ją ir prisijunkite.`,
@@ -90,6 +89,23 @@ export const lt = {
     title: "Profilis",
     email: "El. paštas",
     openProfile: "Atidaryti profilį",
+    deleteAccount: "Ištrinti paskyrą",
+    deleteConfirmTitle: "Ištrinti paskyrą?",
+    deleteConfirmMessage:
+      "Paskyra bus ištrinta visam laikui ir jūs būsite atjungti. Šio veiksmo atšaukti negalima.",
+  },
+  users: {
+    searchTitle: "Naujas pokalbis",
+    inviteTitle: (channel: string) => `Pakviesti į #${channel}`,
+    placeholder: "Ieškoti pagal vardą arba el. paštą",
+    startTitle: "Raskite naudotoją",
+    startDescription: "Įveskite vardą arba el. pašto adresą.",
+    noResults: "Naudotojų nerasta",
+    add: "Pridėti",
+    alreadyMember: "Narys",
+    addLabel: (name: string) => `Pridėti į kanalą: ${name}`,
+    chatLabel: (name: string) => `Pradėti pokalbį su ${name}`,
+    newChat: "Ieškoti naudotojų",
   },
   conversations: {
     directTitle: "Privatūs pokalbiai",
@@ -144,6 +160,7 @@ export const lt = {
     transferConfirmMessage: (member: string) =>
       `${member} taps kanalo savininku, o jūs – paprastu nariu.`,
     removeFromChannel: "Pašalinti iš kanalo",
+    invite: "Pakviesti narių",
     remove: "Pašalinti",
     removeConfirmTitle: "Pašalinti narį?",
     removeConfirmMessage: (member: string) => `Narys ${member} bus pašalintas iš kanalo.`,

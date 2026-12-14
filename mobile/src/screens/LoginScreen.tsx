@@ -1,17 +1,14 @@
 import { useRef } from "react";
-import { StyleSheet, Text } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParamList } from "../navigation/RootNavigator";
 import { useAuth } from "../auth/AuthContext";
 import { useLoginForm } from "../auth/useLoginForm";
-import { appConfig } from "../config";
 import { text } from "../translations";
 import { AuthLayout } from "../components/AuthLayout";
 import { FormError } from "../components/FormError";
 import { LinkButton } from "../components/LinkButton";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { TextField, emailInputProps, type TextInputHandle } from "../components/TextField";
-import { colors } from "../theme";
 
 type Props = NativeStackScreenProps<AuthStackParamList, "Login">;
 
@@ -49,14 +46,7 @@ export function LoginScreen({ navigation }: Props) {
         onPress={() => navigation.navigate("Register")}
         disabled={isSubmitting}
       />
-      {appConfig.useMockApi && <Text style={styles.mockNote}>{text.auth.mockModeNote}</Text>}
     </AuthLayout>
   );
 }
 
-const styles = StyleSheet.create({
-  mockNote: {
-    marginTop: 16,
-    color: colors.muted,
-  },
-});

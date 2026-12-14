@@ -58,6 +58,12 @@ export interface Session {
   user: User;
 }
 
+/** GET /users?query=: other users matching a display name or email; emails are never returned. */
+export interface UserPage {
+  items: PublicUser[];
+  next_cursor?: string | null;
+}
+
 /** POST /conversations/direct: 201 when created, 200 when it already existed. */
 export interface DirectConversation {
   id: number;
