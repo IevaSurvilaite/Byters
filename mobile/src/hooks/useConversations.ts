@@ -59,8 +59,27 @@ export function useConversations() {
     [api],
   );
 
-  // The hub sends no conversation events yet, so reload after a dropped connection.
+  // Reload after a dropped connection, since events may have been missed.
   useEffect(() => realtime.onReconnected(() => void load("silent")), [realtime, load]);
+
+  // Any new, edited or deleted message can change a preview and the order (FR-2.4).
+  // Several events in a row cause one reload.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const reload = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void load("silent"), 300);
+    };
+    const unsubscribers = [
+      realtime.on("MessageCreated", reload),
+      realtime.on("MessageUpdated", reload),
+      realtime.on("MessageDeleted", reload),
+    ];
+    return () => {
+      clearTimeout(timer);
+      unsubscribers.forEach((unsubscribe) => unsubscribe());
+    };
+  }, [realtime, load]);
 
   return { conversations, isLoading, isRefreshing, error, load };
 }

@@ -121,6 +121,8 @@ export const lt = {
   },
   preview: {
     noMessages: "Žinučių dar nėra",
+    deleted: "Žinutė ištrinta",
+    you: "Jūs",
   },
   channels: {
     browse: "Naršyti kanalus",

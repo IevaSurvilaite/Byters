@@ -70,7 +70,8 @@ export interface DirectConversation {
   type: "direct";
   participant: PublicUser;
   /** Always null until the messages module exists on the server. */
-  last_message: null;
+  /** The newest message, or null when there are none yet (FR-2.4). */
+  last_message: ChatMessage | null;
   created_at: IsoDateTime;
 }
 
@@ -80,7 +81,8 @@ export interface ChannelConversation {
   channel_id: number;
   title: string;
   /** Always null until the messages module exists on the server. */
-  last_message: null;
+  /** The newest message, or null when there are none yet (FR-2.4). */
+  last_message: ChatMessage | null;
   created_at: IsoDateTime;
 }
 

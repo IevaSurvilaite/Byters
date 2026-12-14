@@ -85,6 +85,7 @@ function ConversationsScreen({ type }: { type: ConversationTab }) {
         <ConversationList
           tab={type}
           conversations={visible}
+          currentUserId={session?.user.id}
           error={error}
           isRefreshing={isRefreshing}
           onRefresh={() => void load("refresh")}

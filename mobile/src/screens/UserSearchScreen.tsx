@@ -26,6 +26,7 @@ export function UserSearchScreen({ navigation, route }: Props) {
   const search = useUserSearch(session?.user.id);
   const [busyUserId, setBusyUserId] = useState<number>();
   const [actionError, setActionError] = useState<string>();
+  const [isFocused, setIsFocused] = useState(false);
   const [added, setAdded] = useState<number[]>(params.purpose === "invite" ? params.memberIds : []);
 
   const startChat = async (user: PublicUser) => {
@@ -75,7 +76,7 @@ export function UserSearchScreen({ navigation, route }: Props) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.searchBox}>
+      <View style={[styles.searchBox, isFocused && styles.searchBoxFocused]}>
         <Feather name="search" size={18} color={colors.muted} />
         <TextInput
           value={search.query}
@@ -86,6 +87,8 @@ export function UserSearchScreen({ navigation, route }: Props) {
           autoCapitalize="none"
           autoCorrect={false}
           autoFocus
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => setIsFocused(false)}
           maxLength={254}
           style={styles.input}
         />
@@ -145,9 +148,14 @@ const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     backgroundColor: colors.surface,
   },
+  // The whole box shows focus, so the browser outline around just the text field is hidden.
+  searchBoxFocused: {
+    borderColor: colors.primary,
+  },
   input: {
     flex: 1,
     minHeight: 48,
+    outlineWidth: 0,
     color: colors.text,
     fontSize: 16,
   },
