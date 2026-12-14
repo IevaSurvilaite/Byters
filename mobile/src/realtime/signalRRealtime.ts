@@ -20,7 +20,10 @@ function buildConnection(options: SignalRRealtimeOptions): HubConnection {
     .withAutomaticReconnect({
       nextRetryDelayInMilliseconds: ({ previousRetryCount }) => retryDelay(previousRetryCount),
     })
-    .configureLogging(LogLevel.Warning)
+    // A dropped connection (phone locked, Wi-Fi change) is expected and handled below:
+    // the app shows the offline banner and reconnects. At Warning level SignalR also
+    // logs it as an error, which opens the red error screen in development.
+    .configureLogging(LogLevel.Critical)
     .build();
 }
 

@@ -1,5 +1,5 @@
 import type { Conversation } from "../api/types";
-import { text } from "../translations";
+import { text } from "../translations/index.ts";
 
 const DAY_MS = 86400000;
 
@@ -39,4 +39,20 @@ export function conversationKey(conversation: Conversation): string {
   return conversation.type === "direct"
     ? `direct:${conversation.id}`
     : `channel:${conversation.channel_id}`;
+}
+
+/**
+ * One-line preview of a conversation's newest message (FR-2.4):
+ * "Jūs: …" for own messages, "Name: …" in channels, plain text in direct chats.
+ */
+export function messagePreview(conversation: Conversation, currentUserId: number | undefined): string {
+  const message = conversation.last_message;
+  if (!message) return text.preview.noMessages;
+
+  const body = message.is_deleted || message.content === null ? text.preview.deleted : message.content;
+  const oneLine = body.replace(/\s+/g, " ").trim();
+
+  if (message.sender.id === currentUserId) return `${text.preview.you}: ${oneLine}`;
+  if (conversation.type === "channel") return `${message.sender.display_name}: ${oneLine}`;
+  return oneLine;
 }
