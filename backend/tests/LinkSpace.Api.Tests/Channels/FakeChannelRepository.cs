@@ -16,8 +16,8 @@ public sealed class FakeChannelRepository : IChannelRepository
     /// <summary>Runs right before a member row is deleted, to simulate a parallel request changing roles.</summary>
     public Action? BeforeRemoveMember { get; set; }
 
-    /// <summary>Simulates roles changing in the meantime, so the transfer updates nothing.</summary>
-    public bool SimulateTransferConflict { get; set; }
+    /// <summary>Runs right before ownership is transferred, to simulate a parallel request.</summary>
+    public Action? BeforeTransfer { get; set; }
 
     public void AddUser(long id, string displayName) =>
         Users[id] = new User
@@ -108,9 +108,10 @@ public sealed class FakeChannelRepository : IChannelRepository
     public Task<bool> TransferOwnershipAsync(
         long channelId, long currentOwnerId, long newOwnerId, CancellationToken cancellationToken)
     {
+        BeforeTransfer?.Invoke();
         var currentOwner = FindRow(channelId, currentOwnerId, ChannelMemberRole.Owner);
         var newOwner = FindRow(channelId, newOwnerId, ChannelMemberRole.Member);
-        if (SimulateTransferConflict || currentOwner is null || newOwner is null)
+        if (currentOwner is null || newOwner is null)
         {
             return Task.FromResult(false);
         }

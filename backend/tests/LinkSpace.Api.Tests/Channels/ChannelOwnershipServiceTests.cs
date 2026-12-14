@@ -74,15 +74,34 @@ public sealed class ChannelOwnershipServiceTests
     }
 
     [Fact]
-    public async Task Transfer_ChangesNothingWhenRolesChangedInTheMeantime()
+    public async Task Transfer_ReturnsForbiddenWhenParallelTransferWasFirst()
     {
-        _repository.SimulateTransferConflict = true;
+        // The owner sends two transfers at once: to Bob (finishes first) and to Alice.
+        _repository.AddMemberRow(_channelId, Bob, ChannelMemberRole.Member);
+        _repository.BeforeTransfer = () =>
+        {
+            _repository.Members.Single(member => member.UserId == Owner).Role = ChannelMemberRole.Member;
+            _repository.Members.Single(member => member.UserId == Bob).Role = ChannelMemberRole.Owner;
+        };
 
         await Assert.ThrowsAsync<NotChannelOwnerException>(() =>
             _service.TransferOwnershipAsync(Owner, _channelId, Alice, CancellationToken.None));
 
-        Assert.Equal(ChannelMemberRole.Owner, RoleOf(Owner));
+        Assert.Equal(ChannelMemberRole.Owner, RoleOf(Bob));
         Assert.Equal(ChannelMemberRole.Member, RoleOf(Alice));
+        Assert.Single(_repository.Members, member => member.Role == ChannelMemberRole.Owner);
+    }
+
+    [Fact]
+    public async Task Transfer_ReturnsValidationErrorWhenNewOwnerLeftInTheMeantime()
+    {
+        _repository.BeforeTransfer = () => _repository.Members.RemoveAll(member => member.UserId == Alice);
+
+        var exception = await Assert.ThrowsAsync<ChannelValidationException>(() =>
+            _service.TransferOwnershipAsync(Owner, _channelId, Alice, CancellationToken.None));
+
+        Assert.Equal(ChannelConstants.Fields.UserId, exception.Field);
+        Assert.Equal(ChannelMemberRole.Owner, RoleOf(Owner));
     }
 
     [Fact]

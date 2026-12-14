@@ -164,13 +164,23 @@ public sealed class ChannelService(IChannelRepository repository) : IChannelServ
 
         if (!await repository.TransferOwnershipAsync(channelId, currentUserId, newOwnerId, cancellationToken))
         {
-            // The roles changed between the checks above and the update (e.g. a parallel transfer).
-            throw new NotChannelOwnerException(Messages.OnlyOwnerCanTransfer);
+            // The roles changed between the checks above and the update, so we check again why.
+            await ThrowTransferFailureAsync(channelId, currentUserId, cancellationToken);
         }
 
         var newOwner = await repository.FindMemberAsync(channelId, newOwnerId, cancellationToken)
             ?? throw new InvalidOperationException();
         return ToResponse(newOwner);
+    }
+
+    /// <summary>
+    /// Explains a failed transfer: either a parallel transfer already made someone else
+    /// the owner (403), or the new owner left the channel in the meantime (400).
+    /// </summary>
+    private async Task ThrowTransferFailureAsync(long channelId, long currentUserId, CancellationToken cancellationToken)
+    {
+        await EnsureIsOwnerAsync(channelId, currentUserId, Messages.OnlyOwnerCanTransfer, cancellationToken);
+        throw new ChannelValidationException(Fields.UserId, Messages.NewOwnerMustBeMember);
     }
 
     /// <summary>BR-14: adding an existing member changes nothing and returns the existing membership.</summary>
