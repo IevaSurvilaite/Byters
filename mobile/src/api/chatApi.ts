@@ -35,6 +35,8 @@ export interface ChatApi {
   listChannelMembers(channelId: number): Promise<ChannelMember[]>;
   /** Only the owner may remove members, and not themselves (409 OWNER_MUST_TRANSFER). */
   removeChannelMember(channelId: number, userId: number): Promise<void>;
+  /** FR-3.6: only the owner; the new owner must already be a member, the old owner stays a member. */
+  transferChannelOwnership(channelId: number, userId: number): Promise<ChannelMember>;
   /** Only participants or channel members may read and write (BR-12). */
   getMessages(conversation: ConversationRef, query?: MessagePageQuery): Promise<MessagePage>;
   sendMessage(conversation: ConversationRef, body: SendMessageRequest): Promise<ChatMessage>;

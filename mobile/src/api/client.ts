@@ -23,7 +23,7 @@ export interface HttpApiOptions {
   onUnauthorized: () => void;
 }
 
-type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
+type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 interface RequestOptions {
   method?: HttpMethod;
@@ -169,6 +169,8 @@ export function createHttpApi(options: HttpApiOptions): ChatApi {
       request<ChannelMember[]>(`/channels/${channelId}/members`),
     removeChannelMember: (channelId, userId) =>
       request<void>(`/channels/${channelId}/members/${userId}`, { method: "DELETE" }),
+    transferChannelOwnership: (channelId, userId) =>
+      request<ChannelMember>(`/channels/${channelId}/owner`, { method: "PUT", body: { user_id: userId } }),
     getMessages: (conversation, query = {}) =>
       request<MessagePage>(messagesPath(conversation), { query: { ...query } }),
     sendMessage: (conversation, body) =>

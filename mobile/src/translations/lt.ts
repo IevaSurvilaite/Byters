@@ -137,7 +137,13 @@ export const lt = {
     leaveConfirmTitle: "Išeiti iš kanalo?",
     leaveConfirmMessage: (name: string) => `Kanalo #${name} pokalbiai jums nebebus matomi.`,
     ownerCannotLeave:
-      "Esate kanalo savininkas. Išeiti galėsite perdavę savininko teises kitam nariui.",
+      "Esate kanalo savininkas. Išeiti galėsite perdavę savininko teises kitam nariui (mygtukas ⋯ prie nario).",
+    manageMember: (member: string) => `Valdyti narį: ${member}`,
+    transfer: "Perduoti savininko teises",
+    transferConfirmTitle: "Perduoti savininko teises?",
+    transferConfirmMessage: (member: string) =>
+      `${member} taps kanalo savininku, o jūs – paprastu nariu.`,
+    removeFromChannel: "Pašalinti iš kanalo",
     remove: "Pašalinti",
     removeConfirmTitle: "Pašalinti narį?",
     removeConfirmMessage: (member: string) => `Narys ${member} bus pašalintas iš kanalo.`,

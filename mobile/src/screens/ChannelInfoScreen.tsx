@@ -77,8 +77,19 @@ export function ChannelInfoScreen({ navigation, route }: Props) {
   const { channelId } = route.params;
   const { session } = useAuth();
   const currentUserId = session?.user.id;
-  const { channel, members, isLoading, loadError, actionError, pendingAction, load, join, leave, removeMember } =
-    useChannelDetails(channelId);
+  const {
+    channel,
+    members,
+    isLoading,
+    loadError,
+    actionError,
+    pendingAction,
+    load,
+    join,
+    leave,
+    removeMember,
+    transferOwnership,
+  } = useChannelDetails(channelId);
 
   useFocusEffect(
     useCallback(() => {
@@ -118,6 +129,23 @@ export function ChannelInfoScreen({ navigation, route }: Props) {
       ),
     );
   };
+
+  // FR-3.6: the owner hands the channel over to another member and becomes a regular member.
+  const askTransfer = (member: ChannelMember) =>
+    show({
+      title: text.channels.transferConfirmTitle,
+      message: text.channels.transferConfirmMessage(member.user.display_name),
+      actions: [{ label: text.channels.transfer, onPress: () => void transferOwnership(member.user.id) }],
+    });
+
+  const showMemberActions = (member: ChannelMember) =>
+    show({
+      title: member.user.display_name,
+      actions: [
+        { label: text.channels.transfer, onPress: () => askTransfer(member) },
+        { label: text.channels.removeFromChannel, destructive: true, onPress: () => askRemove(member) },
+      ],
+    });
 
   const askRemove = (member: ChannelMember) =>
     show(
@@ -162,14 +190,14 @@ export function ChannelInfoScreen({ navigation, route }: Props) {
         }
         renderItem={({ item }) => {
           const isCurrentUser = item.user.id === currentUserId;
-          // FR-3.4 / BR-13: only the owner removes members, and never themselves.
-          const canRemove = isOwner && !isCurrentUser;
+          // FR-3.4 / FR-3.6 / BR-13: only the owner manages members, and never themselves.
+          const canManage = isOwner && !isCurrentUser;
           return (
             <ChannelMemberRow
               member={item}
               isCurrentUser={isCurrentUser}
-              onRemove={canRemove ? () => askRemove(item) : undefined}
-              isRemoving={pendingAction === `remove:${item.user.id}`}
+              onManage={canManage ? () => showMemberActions(item) : undefined}
+              isBusy={pendingAction === `remove:${item.user.id}` || pendingAction === `transfer:${item.user.id}`}
               onMessage={isCurrentUser ? undefined : () => void openDirectChat(item)}
             />
           );

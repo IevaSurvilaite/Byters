@@ -318,6 +318,18 @@ export function createMockApi(realtime: MockRealtime): ChatApi {
       }
       channel.members = channel.members.filter((item) => item.user.id !== userId);
     },
+    async transferChannelOwnership(channelId, userId) {
+      await delay();
+      const channel = findChannel(channelId);
+      const mine = myMembership(channel);
+      if (mine?.role !== "owner") throw serverError(403, "FORBIDDEN");
+      const next = channel.members.find((item) => item.user.id === userId);
+      if (!next || userId === me.id) throw serverError(400, "VALIDATION_ERROR");
+      channel.members = channel.members.map((item) =>
+        item === mine ? { ...item, role: "member" } : item === next ? { ...item, role: "owner" } : item,
+      );
+      return { ...next, role: "owner" };
+    },
     async getMessages(conversation, query = {}) {
       await delay();
       ensureAccess(conversation);
