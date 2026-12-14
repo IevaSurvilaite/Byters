@@ -27,7 +27,11 @@ public sealed class ConversationRepository(AppDbContext db) : IConversationRepos
                 conversation.User1Id == userId ? conversation.User2Id : conversation.User1Id,
                 conversation.User1Id == userId ? conversation.User2.DisplayName : conversation.User1.DisplayName,
                 conversation.CreatedAt,
-                conversation.Messages.Max(message => (DateTimeOffset?)message.CreatedAt)))
+                conversation.Messages.Max(message => (DateTimeOffset?)message.CreatedAt),
+                conversation.Messages
+                    .OrderByDescending(message => message.SequenceNo)
+                    .Select(message => (long?)message.Id)
+                    .FirstOrDefault()))
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<ChannelConversationRow>> ListChannelConversationsAsync(
@@ -38,7 +42,18 @@ public sealed class ConversationRepository(AppDbContext db) : IConversationRepos
                 member.Channel.Id,
                 member.Channel.Name,
                 member.Channel.CreatedAt,
-                member.Channel.Messages.Max(message => (DateTimeOffset?)message.CreatedAt)))
+                member.Channel.Messages.Max(message => (DateTimeOffset?)message.CreatedAt),
+                member.Channel.Messages
+                    .OrderByDescending(message => message.SequenceNo)
+                    .Select(message => (long?)message.Id)
+                    .FirstOrDefault()))
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Message>> FindMessagesAsync(
+        IReadOnlyCollection<long> messageIds, CancellationToken cancellationToken) =>
+        await db.Messages.AsNoTracking()
+            .Include(message => message.Sender)
+            .Where(message => messageIds.Contains(message.Id))
             .ToListAsync(cancellationToken);
 
     public async Task<PrivateConversation> AddDirectConversationAsync(

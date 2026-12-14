@@ -1,4 +1,5 @@
 using LinkSpace.Api.Conversations;
+using LinkSpace.Api.Data.Entities;
 
 namespace LinkSpace.Api.Tests.Conversations;
 
@@ -68,6 +69,54 @@ public sealed class ConversationListServiceTests
         Assert.Equal(new[] { "C" }, secondPage.Items.Select(TitleOf));
         Assert.Null(secondPage.NextCursor);
     }
+
+    [Fact]
+    public async Task List_IncludesLastMessageWithSender()
+    {
+        _repository.AddUser(2, "Bob");
+        _repository.Messages[5] = NewMessage(5, sender: 2, sequence: 3, content: "Labas");
+        _repository.DirectRows.Add(new DirectConversationRow(10, 2, "Bob", Now.AddDays(-1), Now, LastMessageId: 5));
+        _repository.ChannelRows.Add(new ChannelConversationRow(1, "Bendras", Now.AddDays(-2), LastMessageAt: null));
+
+        var page = await _service.ListConversationsAsync(CurrentUser, offset: 0, pageSize: 50, CancellationToken.None);
+
+        var direct = Assert.IsType<DirectConversationResponse>(page.Items[0]);
+        Assert.NotNull(direct.LastMessage);
+        Assert.Equal("Labas", direct.LastMessage.Content);
+        Assert.Equal("Bob", direct.LastMessage.Sender.DisplayName);
+        Assert.Equal(3, direct.LastMessage.SequenceNumber);
+        var channel = Assert.IsType<ChannelConversationResponse>(page.Items[1]);
+        Assert.Null(channel.LastMessage);
+    }
+
+    [Fact]
+    public async Task List_ShowsDeletedLastMessageWithoutText()
+    {
+        _repository.AddUser(2, "Bob");
+        var deleted = NewMessage(7, sender: 2, sequence: 1, content: null);
+        deleted.DeletedAt = Now;
+        _repository.Messages[7] = deleted;
+        _repository.ChannelRows.Add(new ChannelConversationRow(1, "Bendras", Now.AddDays(-1), Now, LastMessageId: 7));
+
+        var page = await _service.ListConversationsAsync(CurrentUser, offset: 0, pageSize: 50, CancellationToken.None);
+
+        var channel = Assert.IsType<ChannelConversationResponse>(Assert.Single(page.Items));
+        Assert.NotNull(channel.LastMessage);
+        Assert.True(channel.LastMessage.IsDeleted);
+        Assert.Null(channel.LastMessage.Content);
+    }
+
+    private Message NewMessage(long id, long sender, long sequence, string? content) =>
+        new()
+        {
+            Id = id,
+            SenderId = sender,
+            Sender = _repository.Users[sender],
+            ClientMessageId = Guid.NewGuid(),
+            SequenceNo = sequence,
+            Content = content,
+            CreatedAt = Now
+        };
 
     private static string TitleOf(object item) => item switch
     {

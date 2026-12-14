@@ -1,4 +1,5 @@
 using LinkSpace.Api.Data.Entities;
+using LinkSpace.Api.Messaging;
 using static LinkSpace.Api.Conversations.ConversationConstants;
 
 namespace LinkSpace.Api.Conversations;
@@ -49,36 +50,60 @@ public sealed class ConversationService(IConversationRepository repository) : IC
         var directRows = await repository.ListDirectConversationsAsync(currentUserId, cancellationToken);
         var channelRows = await repository.ListChannelConversationsAsync(currentUserId, cancellationToken);
 
-        var entries = directRows.Select(row => new ConversationListEntry(
-                new DirectConversationResponse(
-                    row.Id, new PublicUserResponse(row.OtherUserId, row.OtherUserDisplayName), row.CreatedAt),
-                row.LastMessageAt,
-                row.CreatedAt))
-            .Concat(channelRows.Select(row => new ConversationListEntry(
-                new ChannelConversationResponse(row.ChannelId, row.Name, row.CreatedAt),
-                row.LastMessageAt,
-                row.CreatedAt)));
+        var entries = directRows
+            .Select(row => new ConversationListEntry(row, row.LastMessageAt, row.CreatedAt, row.LastMessageId))
+            .Concat(channelRows.Select(row =>
+                new ConversationListEntry(row, row.LastMessageAt, row.CreatedAt, row.LastMessageId)));
 
         // FR-2.4: newest message first; conversations without messages go last (newest created first).
         var ordered = entries
             .OrderBy(entry => entry.LastMessageAt is null)
             .ThenByDescending(entry => entry.LastMessageAt)
-            .ThenByDescending(entry => entry.CreatedAt)
-            .Select(entry => entry.Item);
+            .ThenByDescending(entry => entry.CreatedAt);
 
         // One extra item is read only to know whether another page exists.
         var page = ordered.Skip(offset).Take(pageSize + 1).ToList();
-        if (page.Count <= pageSize)
+        var nextCursor = page.Count > pageSize ? (offset + pageSize).ToString() : null;
+        if (nextCursor is not null)
         {
-            return new ConversationPageResponse(page, NextCursor: null);
+            page.RemoveAt(pageSize);
         }
 
-        page.RemoveAt(pageSize);
-        return new ConversationPageResponse(page, (offset + pageSize).ToString());
+        // Last messages are loaded only for the conversations on this page, in one query.
+        var lastMessageIds = page
+            .Where(entry => entry.LastMessageId is not null)
+            .Select(entry => entry.LastMessageId!.Value)
+            .ToList();
+        var lastMessages = (await repository.FindMessagesAsync(lastMessageIds, cancellationToken))
+            .ToDictionary(message => message.Id);
+
+        var items = page
+            .Select(entry => ToListItem(entry, lastMessages))
+            .ToList();
+        return new ConversationPageResponse(items, nextCursor);
     }
 
-    /// <summary>A list item together with the values used to sort the list.</summary>
-    private sealed record ConversationListEntry(object Item, DateTimeOffset? LastMessageAt, DateTimeOffset CreatedAt);
+    /// <summary>A database row together with the values used to sort the list.</summary>
+    private sealed record ConversationListEntry(
+        object Row, DateTimeOffset? LastMessageAt, DateTimeOffset CreatedAt, long? LastMessageId);
+
+    private static object ToListItem(ConversationListEntry entry, Dictionary<long, Message> lastMessages)
+    {
+        var lastMessage = entry.LastMessageId is { } id && lastMessages.TryGetValue(id, out var message)
+            ? MessageResponse.From(message)
+            : null;
+
+        return entry.Row switch
+        {
+            DirectConversationRow direct => new DirectConversationResponse(
+                direct.Id,
+                new PublicUserResponse(direct.OtherUserId, direct.OtherUserDisplayName),
+                direct.CreatedAt) { LastMessage = lastMessage },
+            ChannelConversationRow channel => new ChannelConversationResponse(
+                channel.ChannelId, channel.Name, channel.CreatedAt) { LastMessage = lastMessage },
+            _ => throw new InvalidOperationException()
+        };
+    }
 
     private static DirectConversationResponse ToResponse(PrivateConversation conversation, User otherUser) =>
         new(conversation.Id,

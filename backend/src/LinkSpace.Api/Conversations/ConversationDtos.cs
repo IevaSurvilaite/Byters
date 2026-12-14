@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LinkSpace.Api.Messaging;
 using static LinkSpace.Api.Conversations.ConversationConstants;
 
 namespace LinkSpace.Api.Conversations;
@@ -23,9 +24,9 @@ public sealed record DirectConversationResponse(
 {
     public string Type => DirectConversationType;
 
-    // Messages are implemented by another module; until then there is no last message.
+    /// <summary>FR-2.4: the newest message, in the same format as the messages API; null if there are none.</summary>
     [JsonPropertyName(JsonFields.LastMessage)]
-    public object? LastMessage => null;
+    public MessageResponse? LastMessage { get; init; }
 }
 
 /// <summary>A channel the current user is a member of, as a conversation list item (openapi: ChannelConversation).</summary>
@@ -36,9 +37,9 @@ public sealed record ChannelConversationResponse(
 {
     public string Type => ChannelConversationType;
 
-    // Messages are implemented by another module; until then there is no last message.
+    /// <summary>FR-2.4: the newest message, in the same format as the messages API; null if there are none.</summary>
     [JsonPropertyName(JsonFields.LastMessage)]
-    public object? LastMessage => null;
+    public MessageResponse? LastMessage { get; init; }
 }
 
 /// <summary>
@@ -55,14 +56,16 @@ public sealed record DirectConversationRow(
     long OtherUserId,
     string OtherUserDisplayName,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? LastMessageAt);
+    DateTimeOffset? LastMessageAt,
+    long? LastMessageId = null);
 
 /// <summary>Data read from the database for one channel in the list.</summary>
 public sealed record ChannelConversationRow(
     long ChannelId,
     string Name,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? LastMessageAt);
+    DateTimeOffset? LastMessageAt,
+    long? LastMessageId = null);
 
 /// <summary>Service result: the conversation and whether it was just created (201) or already existed (200).</summary>
 public sealed record DirectConversationResult(DirectConversationResponse Conversation, bool WasCreated);

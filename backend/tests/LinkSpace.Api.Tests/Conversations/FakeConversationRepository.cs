@@ -10,6 +10,7 @@ public sealed class FakeConversationRepository : IConversationRepository
     public List<PrivateConversation> Conversations { get; } = [];
     public List<DirectConversationRow> DirectRows { get; } = [];
     public List<ChannelConversationRow> ChannelRows { get; } = [];
+    public Dictionary<long, Message> Messages { get; } = [];
     public int AddCalls { get; private set; }
 
     /// <summary>
@@ -44,6 +45,13 @@ public sealed class FakeConversationRepository : IConversationRepository
     public Task<IReadOnlyList<ChannelConversationRow>> ListChannelConversationsAsync(
         long userId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ChannelConversationRow>>(ChannelRows);
+
+    public Task<IReadOnlyList<Message>> FindMessagesAsync(
+        IReadOnlyCollection<long> messageIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Message>>(messageIds
+            .Where(Messages.ContainsKey)
+            .Select(id => Messages[id])
+            .ToList());
 
     public Task<PrivateConversation> AddDirectConversationAsync(
         long user1Id, long user2Id, CancellationToken cancellationToken)

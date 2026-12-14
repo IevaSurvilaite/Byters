@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LinkSpace.Api.Conversations;
+using LinkSpace.Api.Messaging;
 
 namespace LinkSpace.Api.Tests.Conversations;
 
@@ -67,6 +68,28 @@ public sealed class ConversationListEndpointTests(ConversationModuleApiFactory f
         Assert.Equal(10, items[1].GetProperty("channel_id").GetInt64());
         Assert.Equal("Bendras", items[1].GetProperty("title").GetString());
         Assert.Equal(JsonValueKind.Null, items[1].GetProperty("last_message").ValueKind);
+    }
+
+    [Fact]
+    public async Task List_ReturnsLastMessageInMessageFormat()
+    {
+        var lastMessage = new MessageResponse(
+            5, new PublicUserResponse(3, "Bob"), 10, null, Guid.NewGuid(), 3, "Labas",
+            IsEdited: false, IsDeleted: false, DateTimeOffset.UtcNow, EditedAt: null, DeletedAt: null);
+        _service.PageResult = new ConversationPageResponse(
+            [new DirectConversationResponse(10, new PublicUserResponse(3, "Bob"), DateTimeOffset.UtcNow) { LastMessage = lastMessage }],
+            null);
+        using var request = ConversationModuleApiFactory.AuthenticatedRequest(HttpMethod.Get, ConversationsUrl);
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var message = json.RootElement.GetProperty("items")[0].GetProperty("last_message");
+        Assert.Equal("Labas", message.GetProperty("content").GetString());
+        Assert.Equal(3, message.GetProperty("seq").GetInt64());
+        Assert.Equal("Bob", message.GetProperty("sender").GetProperty("display_name").GetString());
+        Assert.False(message.GetProperty("is_deleted").GetBoolean());
     }
 
     [Fact]
