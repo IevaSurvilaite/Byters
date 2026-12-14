@@ -18,7 +18,8 @@ export interface Backend {
 
 export function createBackend(dependencies: BackendDependencies): Backend {
   if (appConfig.useMockApi) {
-    return { api: createMockApi(), realtime: createMockRealtime() };
+    const realtime = createMockRealtime();
+    return { api: createMockApi(realtime), realtime };
   }
 
   return {
@@ -36,3 +37,4 @@ export function createBackend(dependencies: BackendDependencies): Backend {
 }
 
 export type { ChatApi } from "./chatApi";
+export type { ConversationRef } from "./types";

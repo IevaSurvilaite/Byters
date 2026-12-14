@@ -1,5 +1,6 @@
 import { HubConnectionBuilder, LogLevel, type HubConnection } from "@microsoft/signalr";
-import { ConnectionStateHolder, type RealtimeClient } from "./realtimeClient";
+import type { ChatHubEvents } from "../api/types";
+import { ConnectionStateHolder, type ChatEventName, type RealtimeClient } from "./realtimeClient";
 
 const RETRY_DELAYS_MS = [0, 2000, 5000, 10000];
 const MAX_RETRY_DELAY_MS = 15000;
@@ -64,6 +65,10 @@ export function createSignalRRealtime(options: SignalRRealtimeOptions): Realtime
       state.set("idle");
     },
     getState: () => state.current,
+    on(event: ChatEventName, handler: ChatHubEvents[ChatEventName]) {
+      connection.on(event, handler);
+      return () => connection.off(event, handler);
+    },
     onStateChange: (handler) => state.stateListeners.add(handler),
     onReconnected: (handler) => state.reconnectedListeners.add(handler),
   };

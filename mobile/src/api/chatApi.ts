@@ -2,12 +2,17 @@ import type {
   Channel,
   ChannelMember,
   ChannelPage,
+  ChatMessage,
   ConversationPage,
+  ConversationRef,
   CreateChannelRequest,
   DirectConversation,
   LoginRequest,
+  MessagePage,
+  MessagePageQuery,
   MessageResponse,
   RegisterRequest,
+  SendMessageRequest,
   Session,
 } from "./types";
 
@@ -30,4 +35,10 @@ export interface ChatApi {
   listChannelMembers(channelId: number): Promise<ChannelMember[]>;
   /** Only the owner may remove members, and not themselves (409 OWNER_MUST_TRANSFER). */
   removeChannelMember(channelId: number, userId: number): Promise<void>;
+  /** Only participants or channel members may read and write (BR-12). */
+  getMessages(conversation: ConversationRef, query?: MessagePageQuery): Promise<MessagePage>;
+  sendMessage(conversation: ConversationRef, body: SendMessageRequest): Promise<ChatMessage>;
+  /** Only the author may edit; deleted messages give 409 MESSAGE_DELETED (BR-9). */
+  editMessage(messageId: number, content: string): Promise<ChatMessage>;
+  deleteMessage(messageId: number): Promise<void>;
 }

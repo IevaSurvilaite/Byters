@@ -13,7 +13,10 @@ export type ErrorCode =
   | "NOT_FOUND"
   | "NOT_A_MEMBER"
   | "CHANNEL_NAME_TAKEN"
-  | "OWNER_MUST_TRANSFER";
+  | "OWNER_MUST_TRANSFER"
+  | "MESSAGE_DELETED"
+  | "CLIENT_MESSAGE_ID_CONFLICT"
+  | "ATTACHMENTS_NOT_IMPLEMENTED";
 
 export interface ApiErrorBody {
   error: ErrorCode;
@@ -110,4 +113,56 @@ export interface ChannelMember {
   user: PublicUser;
   role: ChannelRole;
   joined_at: IsoDateTime;
+}
+
+/** Which chat a message belongs to: a direct conversation or a channel. */
+export interface ConversationRef {
+  type: "direct" | "channel";
+  id: number;
+}
+
+/** A chat message. Deleted messages keep their place but lose their content (BR-10). */
+export interface ChatMessage {
+  id: number;
+  sender: PublicUser;
+  conversation_id: number | null;
+  channel_id: number | null;
+  client_message_id: string;
+  /** Order inside one conversation or channel, starting at 1. */
+  seq: number;
+  content: string | null;
+  is_edited: boolean;
+  is_deleted: boolean;
+  created_at: IsoDateTime;
+  edited_at: IsoDateTime | null;
+  deleted_at: IsoDateTime | null;
+}
+
+/** GET .../messages: items are oldest first; pages hold up to 30 messages (FR-4.2). */
+export interface MessagePage {
+  items: ChatMessage[];
+  has_older: boolean;
+  next_before_seq: number | null;
+  has_newer: boolean;
+  next_after_seq: number | null;
+}
+
+/** Use before_seq for older pages or after_seq to catch up, never both. */
+export interface MessagePageQuery {
+  before_seq?: number;
+  after_seq?: number;
+  limit?: number;
+}
+
+/** Sending again with the same client_message_id returns the first message (no duplicate). */
+export interface SendMessageRequest {
+  client_message_id: string;
+  content: string;
+}
+
+/** Events the SignalR hub sends to every participant of the conversation (FR-6.1). */
+export interface ChatHubEvents {
+  MessageCreated: (message: ChatMessage) => void;
+  MessageUpdated: (message: ChatMessage) => void;
+  MessageDeleted: (message: ChatMessage) => void;
 }

@@ -1,11 +1,13 @@
-import { useCallback } from "react";
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useState } from "react";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "../navigation/RootNavigator";
 import type { Channel, ChannelMember } from "../api/types";
-import { useAuth } from "../auth/AuthContext";
+import { getErrorMessage } from "../api/errors";
+import { useApi, useAuth } from "../auth/AuthContext";
 import { useChannelDetails } from "../hooks/useChannelDetails";
+import { useActionDialog, type DialogOptions } from "../components/ActionDialog";
 import { ChannelMemberRow } from "../components/ChannelMemberRow";
 import { FormError } from "../components/FormError";
 import { PrimaryButton } from "../components/PrimaryButton";
@@ -15,11 +17,8 @@ import { colors } from "../theme";
 
 type Props = NativeStackScreenProps<AppStackParamList, "ChannelInfo">;
 
-function confirm(title: string, message: string, actionLabel: string, onConfirm: () => void) {
-  Alert.alert(title, message, [
-    { text: text.channels.cancel, style: "cancel" },
-    { text: actionLabel, style: "destructive", onPress: onConfirm },
-  ]);
+function confirmation(title: string, message: string, actionLabel: string, onConfirm: () => void): DialogOptions {
+  return { title, message, actions: [{ label: actionLabel, destructive: true, onPress: onConfirm }] };
 }
 
 interface HeaderProps {
@@ -30,9 +29,11 @@ interface HeaderProps {
   isLeaving: boolean;
   onJoin: () => void;
   onLeave: () => void;
+  onOpenChat: () => void;
 }
 
-function ChannelHeader({ channel, isOwner, actionError, isJoining, isLeaving, onJoin, onLeave }: HeaderProps) {
+function ChannelHeader(props: HeaderProps) {
+  const { channel, isOwner, actionError, isJoining, isLeaving, onJoin, onLeave, onOpenChat } = props;
   return (
     <View>
       {/* Continues the violet navigation header; the channel name is already in its title. */}
@@ -46,6 +47,7 @@ function ChannelHeader({ channel, isOwner, actionError, isJoining, isLeaving, on
         {!channel.is_member && (
           <PrimaryButton title={text.channels.join} onPress={onJoin} loading={isJoining} />
         )}
+        {channel.is_member && <PrimaryButton title={text.chat.openChat} onPress={onOpenChat} />}
         {channel.is_member && isOwner && <Text style={styles.note}>{text.channels.ownerCannotLeave}</Text>}
         {channel.is_member && !isOwner && (
           <Pressable
@@ -84,21 +86,47 @@ export function ChannelInfoScreen({ navigation, route }: Props) {
     }, [load]),
   );
 
+  const api = useApi();
+  const { dialog, show } = useActionDialog();
+  const [chatError, setChatError] = useState<string>();
+
+  const openChannelChat = () =>
+    navigation.navigate("Chat", { conversation: { type: "channel", id: channelId }, name: route.params.name });
+
+  // FR-2.1: writing to a member opens the existing direct chat or creates it.
+  const openDirectChat = async (member: ChannelMember) => {
+    setChatError(undefined);
+    try {
+      const conversation = await api.createDirectConversation(member.user.id);
+      navigation.navigate("Chat", {
+        conversation: { type: "direct", id: conversation.id },
+        name: conversation.participant.display_name,
+      });
+    } catch (error) {
+      setChatError(getErrorMessage(error));
+    }
+  };
+
   const isOwner = members.some((member) => member.user.id === currentUserId && member.role === "owner");
 
   const askLeave = () => {
     if (!channel) return;
-    confirm(text.channels.leaveConfirmTitle, text.channels.leaveConfirmMessage(channel.name), text.channels.leave, () =>
-      void leave().then((left) => left && navigation.goBack()),
+    show(
+      confirmation(text.channels.leaveConfirmTitle, text.channels.leaveConfirmMessage(channel.name), text.channels.leave, () =>
+        // Back to the main tabs: the channel chat behind this screen is no longer allowed (BR-8).
+        void leave().then((left) => left && navigation.popToTop()),
+      ),
     );
   };
 
   const askRemove = (member: ChannelMember) =>
-    confirm(
-      text.channels.removeConfirmTitle,
-      text.channels.removeConfirmMessage(member.user.display_name),
-      text.channels.remove,
-      () => void removeMember(member.user.id),
+    show(
+      confirmation(
+        text.channels.removeConfirmTitle,
+        text.channels.removeConfirmMessage(member.user.display_name),
+        text.channels.remove,
+        () => void removeMember(member.user.id),
+      ),
     );
 
   if (!channel) {
@@ -124,11 +152,12 @@ export function ChannelInfoScreen({ navigation, route }: Props) {
           <ChannelHeader
             channel={channel}
             isOwner={isOwner}
-            actionError={actionError ?? loadError}
+            actionError={chatError ?? actionError ?? loadError}
             isJoining={pendingAction === "join"}
             isLeaving={pendingAction === "leave"}
             onJoin={() => void join()}
             onLeave={askLeave}
+            onOpenChat={openChannelChat}
           />
         }
         renderItem={({ item }) => {
@@ -141,11 +170,13 @@ export function ChannelInfoScreen({ navigation, route }: Props) {
               isCurrentUser={isCurrentUser}
               onRemove={canRemove ? () => askRemove(item) : undefined}
               isRemoving={pendingAction === `remove:${item.user.id}`}
+              onMessage={isCurrentUser ? undefined : () => void openDirectChat(item)}
             />
           );
         }}
         ItemSeparatorComponent={Separator}
       />
+      {dialog}
     </View>
   );
 }
@@ -171,6 +202,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   actions: {
+    gap: 12,
     paddingHorizontal: 16,
     paddingTop: 16,
   },

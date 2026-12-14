@@ -1,14 +1,14 @@
+import type { ChatHubEvents } from "../api/types";
+
 export type ConnectionState = "idle" | "connecting" | "connected" | "reconnecting";
+export type ChatEventName = keyof ChatHubEvents;
 export type Unsubscribe = () => void;
 
-/**
- * Connection to the server's SignalR hub (/hubs/chat). The hub sends no events yet;
- * add event subscriptions here once the messages module publishes them.
- */
 export interface RealtimeClient {
   start(): void;
   stop(): void;
   getState(): ConnectionState;
+  on<E extends ChatEventName>(event: E, handler: ChatHubEvents[E]): Unsubscribe;
   onStateChange(handler: (state: ConnectionState) => void): Unsubscribe;
   onReconnected(handler: () => void): Unsubscribe;
 }

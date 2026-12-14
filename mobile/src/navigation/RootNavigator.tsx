@@ -13,6 +13,8 @@ import { MainTabs, type MainTabParamList } from "./MainTabs";
 import { ChannelCatalogScreen } from "../screens/ChannelCatalogScreen";
 import { CreateChannelScreen } from "../screens/CreateChannelScreen";
 import { ChannelInfoScreen } from "../screens/ChannelInfoScreen";
+import { ChatScreen } from "../screens/ChatScreen";
+import type { ConversationRef } from "../api";
 import { text } from "../translations";
 import { colors } from "../theme";
 
@@ -27,6 +29,8 @@ export type AppStackParamList = {
   ChannelCatalog: undefined;
   CreateChannel: undefined;
   ChannelInfo: { channelId: number; name: string };
+  /** name is the other person (direct) or the channel name (channel). */
+  Chat: { conversation: ConversationRef; name: string };
 };
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -79,6 +83,16 @@ export function RootNavigator() {
             name="ChannelInfo"
             component={ChannelInfoScreen}
             options={({ route }) => ({ title: text.conversations.channelTitle(route.params.name) })}
+          />
+          <AppStack.Screen
+            name="Chat"
+            component={ChatScreen}
+            options={({ route }) => ({
+              title:
+                route.params.conversation.type === "channel"
+                  ? text.conversations.channelTitle(route.params.name)
+                  : route.params.name,
+            })}
           />
         </AppStack.Navigator>
       ) : (
