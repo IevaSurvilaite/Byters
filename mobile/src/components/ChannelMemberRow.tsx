@@ -8,14 +8,15 @@ import { Avatar } from "./Avatar";
 interface ChannelMemberRowProps {
   member: ChannelMember;
   isCurrentUser: boolean;
-  /** Given only when the current user is the owner and may remove this member. */
-  onRemove?: () => void;
-  isRemoving: boolean;
+  /** Given only to the owner, for other members: opens transfer ownership / remove. */
+  onManage?: () => void;
+  /** A transfer or removal for this member is in progress. */
+  isBusy: boolean;
   /** Opens a direct chat with this member; not given for the current user. */
   onMessage?: () => void;
 }
 
-export function ChannelMemberRow({ member, isCurrentUser, onRemove, isRemoving, onMessage }: ChannelMemberRowProps) {
+export function ChannelMemberRow({ member, isCurrentUser, onManage, isBusy, onMessage }: ChannelMemberRowProps) {
   const name = member.user.display_name;
 
   return (
@@ -32,24 +33,22 @@ export function ChannelMemberRow({ member, isCurrentUser, onRemove, isRemoving, 
           accessibilityRole="button"
           accessibilityLabel={`${text.chat.writeMessage}: ${name}`}
           onPress={onMessage}
-          hitSlop={8}
-          style={styles.messageButton}
+          style={styles.iconButton}
         >
           <Feather name="message-circle" size={20} color={colors.primary} />
         </Pressable>
       )}
-      {onRemove &&
-        (isRemoving ? (
-          <ActivityIndicator color={colors.error} />
+      {onManage &&
+        (isBusy ? (
+          <ActivityIndicator style={styles.iconButton} color={colors.primary} />
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${text.channels.remove}: ${name}`}
-            onPress={onRemove}
-            hitSlop={8}
-            style={styles.removeButton}
+            accessibilityLabel={text.channels.manageMember(name)}
+            onPress={onManage}
+            style={styles.iconButton}
           >
-            <Text style={styles.removeText}>{text.channels.remove}</Text>
+            <Feather name="more-vertical" size={20} color={colors.muted} />
           </Pressable>
         ))}
     </View>
@@ -79,21 +78,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
   },
-  messageButton: {
+  iconButton: {
     minWidth: 48,
     minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 8,
-  },
-  removeButton: {
-    minHeight: 48,
-    justifyContent: "center",
-    paddingHorizontal: 8,
-  },
-  removeText: {
-    color: colors.error,
-    fontSize: 14,
-    fontWeight: "600",
   },
 });

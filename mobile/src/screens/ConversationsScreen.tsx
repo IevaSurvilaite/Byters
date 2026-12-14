@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "../navigation/RootNavigator";
@@ -42,14 +43,27 @@ function ConversationsScreen({ type }: { type: ConversationTab }) {
       <AppHeader
         title={TITLES[type]}
         right={
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={text.profile.openProfile}
-            onPress={() => navigation.navigate("Main", { screen: "Profile" })}
-            hitSlop={8}
-          >
-            <Avatar label={userName} size={30} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            {type === "direct" && (
+              // FR-2.1: search for a person and start a direct conversation with them.
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={text.users.newChat}
+                onPress={() => navigation.navigate("UserSearch", { purpose: "direct" })}
+                hitSlop={9}
+              >
+                <Feather name="search" size={22} color={colors.onHeader} />
+              </Pressable>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={text.profile.openProfile}
+              onPress={() => navigation.navigate("Main", { screen: "Profile" })}
+              hitSlop={9}
+            >
+              <Avatar label={userName} size={30} />
+            </Pressable>
+          </View>
         }
       />
       <ConnectionBanner />
@@ -100,5 +114,10 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 18,
   },
 });

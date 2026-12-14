@@ -14,6 +14,7 @@ import { ChannelCatalogScreen } from "../screens/ChannelCatalogScreen";
 import { CreateChannelScreen } from "../screens/CreateChannelScreen";
 import { ChannelInfoScreen } from "../screens/ChannelInfoScreen";
 import { ChatScreen } from "../screens/ChatScreen";
+import { UserSearchScreen } from "../screens/UserSearchScreen";
 import type { ConversationRef } from "../api";
 import { text } from "../translations";
 import { colors } from "../theme";
@@ -31,6 +32,10 @@ export type AppStackParamList = {
   ChannelInfo: { channelId: number; name: string };
   /** name is the other person (direct) or the channel name (channel). */
   Chat: { conversation: ConversationRef; name: string };
+  /** direct: pick a person to chat with; invite: the channel owner adds people (memberIds are shown as members). */
+  UserSearch:
+    | { purpose: "direct" }
+    | { purpose: "invite"; channelId: number; name: string; memberIds: number[] };
 };
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -83,6 +88,16 @@ export function RootNavigator() {
             name="ChannelInfo"
             component={ChannelInfoScreen}
             options={({ route }) => ({ title: text.conversations.channelTitle(route.params.name) })}
+          />
+          <AppStack.Screen
+            name="UserSearch"
+            component={UserSearchScreen}
+            options={({ route }) => ({
+              title:
+                route.params.purpose === "invite"
+                  ? text.users.inviteTitle(route.params.name)
+                  : text.users.searchTitle,
+            })}
           />
           <AppStack.Screen
             name="Chat"

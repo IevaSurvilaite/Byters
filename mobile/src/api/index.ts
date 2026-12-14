@@ -1,10 +1,8 @@
 import { appConfig } from "../config";
-import { createMockRealtime } from "../realtime/mockRealtime";
 import type { RealtimeClient } from "../realtime/realtimeClient";
 import { createSignalRRealtime } from "../realtime/signalRRealtime";
 import type { ChatApi } from "./chatApi";
 import { createHttpApi } from "./client";
-import { createMockApi } from "./mockApi";
 
 export interface BackendDependencies {
   getAccessToken: () => string | null;
@@ -17,11 +15,6 @@ export interface Backend {
 }
 
 export function createBackend(dependencies: BackendDependencies): Backend {
-  if (appConfig.useMockApi) {
-    const realtime = createMockRealtime();
-    return { api: createMockApi(realtime), realtime };
-  }
-
   return {
     api: createHttpApi({
       baseUrl: appConfig.apiBaseUrl,

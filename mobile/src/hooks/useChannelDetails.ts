@@ -3,7 +3,7 @@ import { getErrorMessage } from "../api/errors";
 import type { Channel, ChannelMember } from "../api/types";
 import { useApi } from "../auth/AuthContext";
 
-export type ChannelAction = "join" | "leave" | `remove:${number}`;
+export type ChannelAction = "join" | "leave" | `remove:${number}` | `transfer:${number}`;
 
 /** One channel with its members; members are only loaded for channel members (FR-3.2). */
 export function useChannelDetails(channelId: number) {
@@ -72,5 +72,25 @@ export function useChannelDetails(channelId: number) {
     [api, channelId, load, run],
   );
 
-  return { channel, members, isLoading, loadError, actionError, pendingAction, load, join, leave, removeMember };
+  /** FR-3.6: after the transfer the current user is a regular member and may leave. */
+  const transferOwnership = useCallback(
+    async (userId: number) => {
+      if (await run(`transfer:${userId}`, () => api.transferChannelOwnership(channelId, userId))) await load();
+    },
+    [api, channelId, load, run],
+  );
+
+  return {
+    channel,
+    members,
+    isLoading,
+    loadError,
+    actionError,
+    pendingAction,
+    load,
+    join,
+    leave,
+    removeMember,
+    transferOwnership,
+  };
 }

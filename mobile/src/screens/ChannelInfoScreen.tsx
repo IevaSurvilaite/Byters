@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "../navigation/RootNavigator";
@@ -30,10 +31,11 @@ interface HeaderProps {
   onJoin: () => void;
   onLeave: () => void;
   onOpenChat: () => void;
+  onInvite: () => void;
 }
 
 function ChannelHeader(props: HeaderProps) {
-  const { channel, isOwner, actionError, isJoining, isLeaving, onJoin, onLeave, onOpenChat } = props;
+  const { channel, isOwner, actionError, isJoining, isLeaving, onJoin, onLeave, onOpenChat, onInvite } = props;
   return (
     <View>
       {/* Continues the violet navigation header; the channel name is already in its title. */}
@@ -62,7 +64,16 @@ function ChannelHeader(props: HeaderProps) {
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{text.channels.members}</Text>
+        <View style={styles.sectionRow}>
+          <Text style={styles.sectionTitle}>{text.channels.members}</Text>
+          {isOwner && (
+            // FR-3.4: only the owner adds people to the channel.
+            <Pressable accessibilityRole="button" onPress={onInvite} style={styles.inviteButton}>
+              <Feather name="user-plus" size={16} color={colors.primary} />
+              <Text style={styles.inviteText}>{text.channels.invite}</Text>
+            </Pressable>
+          )}
+        </View>
         {!channel.is_member && <Text style={styles.note}>{text.channels.membersOnlyForMembers}</Text>}
       </View>
     </View>
@@ -77,8 +88,19 @@ export function ChannelInfoScreen({ navigation, route }: Props) {
   const { channelId } = route.params;
   const { session } = useAuth();
   const currentUserId = session?.user.id;
-  const { channel, members, isLoading, loadError, actionError, pendingAction, load, join, leave, removeMember } =
-    useChannelDetails(channelId);
+  const {
+    channel,
+    members,
+    isLoading,
+    loadError,
+    actionError,
+    pendingAction,
+    load,
+    join,
+    leave,
+    removeMember,
+    transferOwnership,
+  } = useChannelDetails(channelId);
 
   useFocusEffect(
     useCallback(() => {
@@ -119,6 +141,23 @@ export function ChannelInfoScreen({ navigation, route }: Props) {
     );
   };
 
+  // FR-3.6: the owner hands the channel over to another member and becomes a regular member.
+  const askTransfer = (member: ChannelMember) =>
+    show({
+      title: text.channels.transferConfirmTitle,
+      message: text.channels.transferConfirmMessage(member.user.display_name),
+      actions: [{ label: text.channels.transfer, onPress: () => void transferOwnership(member.user.id) }],
+    });
+
+  const showMemberActions = (member: ChannelMember) =>
+    show({
+      title: member.user.display_name,
+      actions: [
+        { label: text.channels.transfer, onPress: () => askTransfer(member) },
+        { label: text.channels.removeFromChannel, destructive: true, onPress: () => askRemove(member) },
+      ],
+    });
+
   const askRemove = (member: ChannelMember) =>
     show(
       confirmation(
@@ -158,18 +197,26 @@ export function ChannelInfoScreen({ navigation, route }: Props) {
             onJoin={() => void join()}
             onLeave={askLeave}
             onOpenChat={openChannelChat}
+            onInvite={() =>
+              navigation.navigate("UserSearch", {
+                purpose: "invite",
+                channelId,
+                name: route.params.name,
+                memberIds: members.map((member) => member.user.id),
+              })
+            }
           />
         }
         renderItem={({ item }) => {
           const isCurrentUser = item.user.id === currentUserId;
-          // FR-3.4 / BR-13: only the owner removes members, and never themselves.
-          const canRemove = isOwner && !isCurrentUser;
+          // FR-3.4 / FR-3.6 / BR-13: only the owner manages members, and never themselves.
+          const canManage = isOwner && !isCurrentUser;
           return (
             <ChannelMemberRow
               member={item}
               isCurrentUser={isCurrentUser}
-              onRemove={canRemove ? () => askRemove(item) : undefined}
-              isRemoving={pendingAction === `remove:${item.user.id}`}
+              onManage={canManage ? () => showMemberActions(item) : undefined}
+              isBusy={pendingAction === `remove:${item.user.id}` || pendingAction === `transfer:${item.user.id}`}
               onMessage={isCurrentUser ? undefined : () => void openDirectChat(item)}
             />
           );
@@ -225,8 +272,26 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
   },
+  sectionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 12,
+  },
+  inviteButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 48,
+    paddingLeft: 12,
+  },
+  inviteText: {
+    color: colors.primary,
+    fontSize: 14,
+    fontWeight: "600",
+  },
   sectionTitle: {
-    marginTop: 24,
+    marginTop: 12,
     marginBottom: 6,
     color: colors.muted,
     fontSize: 13,
