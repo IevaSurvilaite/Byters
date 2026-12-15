@@ -10,4 +10,7 @@ public sealed class User
     public required string PasswordSalt { get; set; }
     public DateTimeOffset? EmailVerifiedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Set when the account is deleted; personal data is removed at the same time.</summary>
+    public DateTimeOffset? DeletedAt { get; set; }
 }

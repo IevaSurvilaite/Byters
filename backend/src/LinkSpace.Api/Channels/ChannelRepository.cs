@@ -11,7 +11,7 @@ public sealed class ChannelRepository(AppDbContext db) : IChannelRepository
         db.Channels.AnyAsync(channel => channel.Id == channelId, cancellationToken);
 
     public Task<bool> UserExistsAsync(long userId, CancellationToken cancellationToken) =>
-        db.Users.AnyAsync(user => user.Id == userId, cancellationToken);
+        db.Users.AnyAsync(user => user.Id == userId && user.DeletedAt == null, cancellationToken);
 
     public Task<bool> ChannelNameExistsAsync(string normalizedName, CancellationToken cancellationToken) =>
         db.Channels.AnyAsync(channel => channel.NormalizedName == normalizedName, cancellationToken);
