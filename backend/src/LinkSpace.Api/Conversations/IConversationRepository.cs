@@ -7,6 +7,13 @@ public interface IConversationRepository
 {
     Task<User?> FindUserAsync(long userId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Verified users other than the current one whose display name or email contains the query,
+    /// ordered by ID and starting after <paramref name="afterUserId"/>.
+    /// </summary>
+    Task<IReadOnlyList<PublicUserResponse>> SearchUsersAsync(
+        long currentUserId, string query, long? afterUserId, int count, CancellationToken cancellationToken);
+
     Task<PrivateConversation?> FindDirectConversationAsync(
         long user1Id, long user2Id, CancellationToken cancellationToken);
 

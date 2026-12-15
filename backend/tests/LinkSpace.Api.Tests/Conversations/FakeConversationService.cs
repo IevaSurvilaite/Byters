@@ -11,6 +11,9 @@ public sealed class FakeConversationService : IConversationService
     public long? RequestedCurrentUserId { get; private set; }
     public long? RequestedOtherUserId { get; private set; }
     public ConversationPageResponse PageResult { get; set; } = new([], null);
+    public UserPageResponse UserPageResult { get; set; } = new([], null);
+    public string? RequestedQuery { get; private set; }
+    public long? RequestedAfterUserId { get; private set; }
     public int? RequestedOffset { get; private set; }
     public int? RequestedPageSize { get; private set; }
 
@@ -22,8 +25,22 @@ public sealed class FakeConversationService : IConversationService
         RequestedCurrentUserId = null;
         RequestedOtherUserId = null;
         PageResult = new ConversationPageResponse([], null);
+        UserPageResult = new UserPageResponse([], null);
+        RequestedQuery = null;
+        RequestedAfterUserId = null;
         RequestedOffset = null;
         RequestedPageSize = null;
+    }
+
+    public Task<UserPageResponse> SearchUsersAsync(
+        long currentUserId, string query, long? afterUserId, int pageSize, CancellationToken cancellationToken)
+    {
+        Calls++;
+        RequestedCurrentUserId = currentUserId;
+        RequestedQuery = query;
+        RequestedAfterUserId = afterUserId;
+        RequestedPageSize = pageSize;
+        return Task.FromResult(UserPageResult);
     }
 
     public Task<ConversationPageResponse> ListConversationsAsync(

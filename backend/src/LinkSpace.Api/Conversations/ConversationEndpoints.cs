@@ -32,7 +32,54 @@ public static class ConversationEndpoints
             .Produces<ApiErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorResponse>(StatusCodes.Status401Unauthorized);
 
+        // FR-2.1: user search lives here because it is used to start a direct conversation.
+        app.MapGroup(Routes.Users)
+            .WithTags(OpenApi.UsersTag)
+            .RequireAuthorization()
+            .MapGet(Routes.Root, SearchUsersAsync)
+            .WithName(OpenApi.SearchUsersName)
+            .WithSummary(OpenApi.SearchUsersSummary)
+            .Produces<UserPageResponse>(StatusCodes.Status200OK)
+            .Produces<ApiErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ApiErrorResponse>(StatusCodes.Status401Unauthorized);
+
         return app;
+    }
+
+    private static async Task<Results<Ok<UserPageResponse>, JsonHttpResult<ApiErrorResponse>>> SearchUsersAsync(
+        string? query,
+        int? limit,
+        string? cursor,
+        ClaimsPrincipal principal,
+        IConversationService service,
+        CancellationToken cancellationToken)
+    {
+        var trimmedLength = query?.Trim().Length ?? 0;
+        if (trimmedLength is 0 or > SearchQueryMaxLength)
+        {
+            return ValidationError(JsonFields.Query, Messages.InvalidSearchQuery);
+        }
+
+        var pageSize = limit ?? PageSizeDefault;
+        if (pageSize is < PageSizeMin or > PageSizeMax)
+        {
+            return ValidationError(JsonFields.Limit, Messages.InvalidLimit);
+        }
+
+        long? afterUserId = null;
+        if (cursor is not null)
+        {
+            if (!long.TryParse(cursor, out var parsedCursor) || parsedCursor <= 0)
+            {
+                return ValidationError(JsonFields.Cursor, Messages.InvalidCursor);
+            }
+
+            afterUserId = parsedCursor;
+        }
+
+        var currentUserId = long.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var page = await service.SearchUsersAsync(currentUserId, query!, afterUserId, pageSize, cancellationToken);
+        return TypedResults.Ok(page);
     }
 
     private static async Task<Results<Ok<ConversationPageResponse>, JsonHttpResult<ApiErrorResponse>>> ListConversationsAsync(

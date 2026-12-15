@@ -16,6 +16,11 @@ public sealed record PublicUserResponse(
     long Id,
     [property: JsonPropertyName(JsonFields.DisplayName)] string DisplayName);
 
+/// <summary>One page of user search results (openapi: UserPage). Emails are never returned.</summary>
+public sealed record UserPageResponse(
+    IReadOnlyList<PublicUserResponse> Items,
+    [property: JsonPropertyName(JsonFields.NextCursor)] string? NextCursor);
+
 /// <summary>A direct conversation as seen by the current user (openapi: DirectConversation).</summary>
 public sealed record DirectConversationResponse(
     long Id,

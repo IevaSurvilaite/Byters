@@ -11,6 +11,23 @@ public sealed class ConversationRepository(AppDbContext db) : IConversationRepos
         db.Users.AsNoTracking()
             .SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
 
+    public async Task<IReadOnlyList<PublicUserResponse>> SearchUsersAsync(
+        long currentUserId, string query, long? afterUserId, int count, CancellationToken cancellationToken)
+    {
+        // Emails are stored upper-cased (NormalizedEmail); names are compared in lower case.
+        var nameQuery = query.ToLowerInvariant();
+        var emailQuery = query.ToUpperInvariant();
+        return await db.Users.AsNoTracking()
+            .Where(user => user.Id != currentUserId
+                && user.EmailVerifiedAt != null
+                && (afterUserId == null || user.Id > afterUserId)
+                && (user.DisplayName.ToLower().Contains(nameQuery) || user.NormalizedEmail.Contains(emailQuery)))
+            .OrderBy(user => user.Id)
+            .Take(count)
+            .Select(user => new PublicUserResponse(user.Id, user.DisplayName))
+            .ToListAsync(cancellationToken);
+    }
+
     public Task<PrivateConversation?> FindDirectConversationAsync(
         long user1Id, long user2Id, CancellationToken cancellationToken) =>
         db.PrivateConversations.AsNoTracking()
