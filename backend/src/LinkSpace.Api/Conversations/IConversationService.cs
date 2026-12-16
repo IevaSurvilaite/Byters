@@ -8,6 +8,10 @@ public interface IConversationService
     Task<DirectConversationResult> CreateOrGetDirectConversationAsync(
         long currentUserId, long otherUserId, CancellationToken cancellationToken);
 
+    /// <summary>FR-2.1: finds other users by display name or email (emails are not returned).</summary>
+    Task<UserPageResponse> SearchUsersAsync(
+        long currentUserId, string query, long? afterUserId, int pageSize, CancellationToken cancellationToken);
+
     Task<ConversationPageResponse> ListConversationsAsync(
         long currentUserId, int offset, int pageSize, CancellationToken cancellationToken);
 }

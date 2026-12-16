@@ -44,6 +44,22 @@ public sealed class ConversationService(IConversationRepository repository) : IC
         }
     }
 
+    public async Task<UserPageResponse> SearchUsersAsync(
+        long currentUserId, string query, long? afterUserId, int pageSize, CancellationToken cancellationToken)
+    {
+        // FR-2.1: the current user is never in the results, since a conversation with oneself is not allowed.
+        // One extra user is read only to know whether another page exists.
+        var users = await repository.SearchUsersAsync(
+            currentUserId, query.Trim(), afterUserId, pageSize + 1, cancellationToken);
+        if (users.Count <= pageSize)
+        {
+            return new UserPageResponse(users, NextCursor: null);
+        }
+
+        var page = users.Take(pageSize).ToList();
+        return new UserPageResponse(page, page[^1].Id.ToString());
+    }
+
     public async Task<ConversationPageResponse> ListConversationsAsync(
         long currentUserId, int offset, int pageSize, CancellationToken cancellationToken)
     {

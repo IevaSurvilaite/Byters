@@ -11,6 +11,11 @@ public sealed class FakeConversationRepository : IConversationRepository
     public List<DirectConversationRow> DirectRows { get; } = [];
     public List<ChannelConversationRow> ChannelRows { get; } = [];
     public Dictionary<long, Message> Messages { get; } = [];
+
+    /// <summary>Users the search returns (the real filtering is done by the database query).</summary>
+    public List<PublicUserResponse> SearchResults { get; } = [];
+    public long? SearchedForUserId { get; private set; }
+    public string? SearchedQuery { get; private set; }
     public int AddCalls { get; private set; }
 
     /// <summary>
@@ -32,6 +37,18 @@ public sealed class FakeConversationRepository : IConversationRepository
 
     public Task<User?> FindUserAsync(long userId, CancellationToken cancellationToken) =>
         Task.FromResult(Users.GetValueOrDefault(userId));
+
+    public Task<IReadOnlyList<PublicUserResponse>> SearchUsersAsync(
+        long currentUserId, string query, long? afterUserId, int count, CancellationToken cancellationToken)
+    {
+        SearchedForUserId = currentUserId;
+        SearchedQuery = query;
+        return Task.FromResult<IReadOnlyList<PublicUserResponse>>(SearchResults
+            .Where(user => afterUserId == null || user.Id > afterUserId)
+            .OrderBy(user => user.Id)
+            .Take(count)
+            .ToList());
+    }
 
     public Task<PrivateConversation?> FindDirectConversationAsync(
         long user1Id, long user2Id, CancellationToken cancellationToken) =>
