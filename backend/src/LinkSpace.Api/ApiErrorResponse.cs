@@ -16,4 +16,5 @@ public static class ApiErrorCodes
     public const string Unauthorized = "UNAUTHORIZED";
     public const string NotFound = "NOT_FOUND";
     public const string Forbidden = "FORBIDDEN";
+    public const string InternalServerError = "INTERNAL_SERVER_ERROR";
 }

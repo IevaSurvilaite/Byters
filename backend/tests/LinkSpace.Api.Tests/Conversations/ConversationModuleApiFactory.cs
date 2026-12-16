@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using LinkSpace.Api;
 using LinkSpace.Api.Channels;
 using LinkSpace.Api.Conversations;
 using LinkSpace.Api.Tests.Channels;
@@ -30,6 +31,7 @@ public sealed class ConversationModuleApiFactory : IAsyncLifetime
         builder.WebHost.UseTestServer();
         builder.Services.AddProblemDetails();
         builder.Services.AddSingleton<FakeConversationService>();
+        builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
         builder.Services.AddSingleton<IConversationService>(provider =>
             provider.GetRequiredService<FakeConversationService>());
         builder.Services.AddSingleton<FakeChannelService>();

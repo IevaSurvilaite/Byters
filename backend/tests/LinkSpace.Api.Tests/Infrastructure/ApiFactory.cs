@@ -1,3 +1,4 @@
+using LinkSpace.Api;
 using LinkSpace.Api.Auth;
 using LinkSpace.Api.Users;
 using Microsoft.AspNetCore.Builder;
@@ -19,6 +20,7 @@ public sealed class ApiFactory : IAsyncLifetime
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddProblemDetails();
+        builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
         builder.Services.AddSingleton<FakeAuthService>();
         builder.Services.AddSingleton<IAuthService>(provider =>
             provider.GetRequiredService<FakeAuthService>());

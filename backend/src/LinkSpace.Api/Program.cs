@@ -1,3 +1,4 @@
+using LinkSpace.Api;
 using LinkSpace.Api.Auth;
 using LinkSpace.Api.Conversations;
 using LinkSpace.Api.Data;
@@ -32,6 +33,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddSignalR();
 builder.Services.AddOptions<AuthOptions>()
     .Bind(builder.Configuration.GetSection("Auth"))
