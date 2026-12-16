@@ -9,5 +9,6 @@
 **/dist/
 **/*.tsbuildinfo
 **/coverage.cobertura.xml
+backend/src/LinkSpace.Api/App_Data/attachments/
 *.user
 *.suo

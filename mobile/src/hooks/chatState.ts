@@ -1,16 +1,35 @@
-import type { ChatMessage, ConversationRef, PublicUser } from "../api/types";
+import type { ChatMessage, ConversationRef, FileAttachment, PickedFile, PublicUser } from "../api/types";
 
 export type DeliveryStatus = "sent" | "sending" | "failed";
+
+/** Why a message failed, when sending it again would fail the same way (e.g. a file too large). */
+export interface DeliveryFailure {
+  message: string;
+  retryable: boolean;
+}
 
 /** A message on screen: either confirmed by the server or still on its way. */
 export interface ChatItem {
   key: string;
   message: ChatMessage;
   status: DeliveryStatus;
+  failure?: DeliveryFailure;
 }
 
 export function sentItem(message: ChatMessage): ChatItem {
   return { key: `message:${message.id}`, message, status: "sent" };
+}
+
+/** Stands in for the server's attachment until the upload finishes; it cannot be opened yet. */
+function pendingAttachment(file: PickedFile): FileAttachment {
+  return {
+    id: -1,
+    file_name: file.name,
+    size_bytes: file.size,
+    content_type: file.mimeType,
+    download_url: "",
+    created_at: new Date().toISOString(),
+  };
 }
 
 /** Shown right away while the server has not answered yet. */
@@ -18,6 +37,7 @@ export function pendingItem(
   clientMessageId: string,
   content: string,
   sender: PublicUser,
+  file?: PickedFile,
 ): ChatItem {
   return {
     key: `pending:${clientMessageId}`,
@@ -35,6 +55,7 @@ export function pendingItem(
       created_at: new Date().toISOString(),
       edited_at: null,
       deleted_at: null,
+      attachment: file ? pendingAttachment(file) : null,
     },
   };
 }
@@ -76,11 +97,19 @@ export function setPendingStatus(
   items: ChatItem[],
   clientMessageId: string,
   status: DeliveryStatus,
+  failure?: DeliveryFailure,
 ): ChatItem[] {
   return items.map((item) =>
     item.status !== "sent" && item.message.client_message_id === clientMessageId
-      ? { ...item, status }
+      ? { ...item, status, failure: status === "failed" ? failure : undefined }
       : item,
+  );
+}
+
+/** Takes a message that will never be sent off the screen (the user gave up on it). */
+export function removePending(items: ChatItem[], clientMessageId: string): ChatItem[] {
+  return items.filter(
+    (item) => item.status === "sent" || item.message.client_message_id !== clientMessageId,
   );
 }
 

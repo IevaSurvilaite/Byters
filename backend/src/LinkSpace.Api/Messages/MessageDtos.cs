@@ -36,7 +36,8 @@ public sealed record MessageResponse(
     [property: JsonPropertyName(MessageConstants.Fields.IsDeleted)] bool IsDeleted,
     [property: JsonPropertyName(MessageConstants.Fields.CreatedAt)] DateTimeOffset CreatedAt,
     [property: JsonPropertyName(MessageConstants.Fields.EditedAt)] DateTimeOffset? EditedAt,
-    [property: JsonPropertyName(MessageConstants.Fields.DeletedAt)] DateTimeOffset? DeletedAt)
+    [property: JsonPropertyName(MessageConstants.Fields.DeletedAt)] DateTimeOffset? DeletedAt,
+    [property: JsonPropertyName("attachment")] FileAttachmentResponse? Attachment = null)
 {
     public static MessageResponse From(Message message) =>
         new(
@@ -51,8 +52,38 @@ public sealed record MessageResponse(
             message.DeletedAt is not null,
             message.CreatedAt,
             message.EditedAt,
-            message.DeletedAt);
+            message.DeletedAt,
+            message.DeletedAt is null && message.Attachment is not null
+                ? FileAttachmentResponse.From(message.Attachment)
+                : null);
 }
+
+/// <summary>Metadata and authenticated API location for a message attachment.</summary>
+public sealed record FileAttachmentResponse(
+    long Id,
+    [property: JsonPropertyName("file_name")] string FileName,
+    [property: JsonPropertyName("size_bytes")] long SizeBytes,
+    [property: JsonPropertyName("content_type")] string ContentType,
+    [property: JsonPropertyName("download_url")] string DownloadUrl,
+    [property: JsonPropertyName("created_at")] DateTimeOffset CreatedAt)
+{
+    public static FileAttachmentResponse From(FileAttachment attachment) =>
+        new(
+            attachment.Id,
+            attachment.FileName,
+            attachment.SizeBytes,
+            attachment.ContentType,
+            $"/api/v1/files/{attachment.Id}/download",
+            attachment.CreatedAt);
+}
+
+public sealed record AttachmentDownload(Stream Content, string FileName, string ContentType);
+
+public sealed record NewAttachmentMetadata(
+    string FileName,
+    long SizeBytes,
+    string ContentType,
+    string StorageKey);
 
 public sealed record MessagePageResponse(
     IReadOnlyList<MessageResponse> Items,

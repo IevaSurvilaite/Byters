@@ -6,8 +6,11 @@ public interface IMessageService
         long senderId,
         MessageTarget target,
         Guid clientMessageId,
-        string content,
+        string? content,
+        IFormFile? attachment,
         CancellationToken cancellationToken);
+
+    Task EnsureCanSendAsync(long currentUserId, MessageTarget target, CancellationToken cancellationToken);
 
     Task<MessagePageResponse> ListAsync(
         long currentUserId,
@@ -22,4 +25,7 @@ public interface IMessageService
 
     Task<MessageMutationResult> DeleteAsync(
         long currentUserId, long messageId, CancellationToken cancellationToken);
+
+    Task<AttachmentDownload> DownloadAttachmentAsync(
+        long currentUserId, long attachmentId, CancellationToken cancellationToken);
 }

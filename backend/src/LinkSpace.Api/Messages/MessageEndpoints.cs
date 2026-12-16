@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using LinkSpace.Api.Conversations;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LinkSpace.Api.Messaging;
@@ -31,7 +32,8 @@ public static class MessageEndpoints
             .Produces<ApiErrorResponse>(StatusCodes.Status403Forbidden)
             .Produces<ApiErrorResponse>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorResponse>(StatusCodes.Status409Conflict)
-            .Produces<ApiErrorResponse>(StatusCodes.Status501NotImplemented);
+            .Produces<ApiErrorResponse>(StatusCodes.Status413PayloadTooLarge)
+            .Produces<ApiErrorResponse>(StatusCodes.Status415UnsupportedMediaType);
 
         var channels = app.MapGroup(MessageConstants.Routes.Channels)
             .WithTags(MessageConstants.OpenApi.Tag)
@@ -55,7 +57,19 @@ public static class MessageEndpoints
             .Produces<ApiErrorResponse>(StatusCodes.Status403Forbidden)
             .Produces<ApiErrorResponse>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorResponse>(StatusCodes.Status409Conflict)
-            .Produces<ApiErrorResponse>(StatusCodes.Status501NotImplemented);
+            .Produces<ApiErrorResponse>(StatusCodes.Status413PayloadTooLarge)
+            .Produces<ApiErrorResponse>(StatusCodes.Status415UnsupportedMediaType);
+
+        var files = app.MapGroup("/api/v1/files")
+            .WithTags("Files")
+            .RequireAuthorization();
+        files.MapGet(MessageConstants.Routes.AttachmentDownload, DownloadAttachmentAsync)
+            .WithName(MessageConstants.OpenApi.DownloadAttachmentName)
+            .WithSummary(MessageConstants.OpenApi.DownloadAttachmentSummary)
+            .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream")
+            .Produces<ApiErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ApiErrorResponse>(StatusCodes.Status404NotFound);
 
         var messages = app.MapGroup(MessageConstants.Routes.Messages)
             .WithTags(MessageConstants.OpenApi.Tag)
@@ -222,6 +236,15 @@ public static class MessageEndpoints
                 MessageConstants.Messages.InvalidRequest);
         }
 
+        try
+        {
+            await service.EnsureCanSendAsync(CurrentUserId(principal), target, cancellationToken);
+        }
+        catch (MessageException exception)
+        {
+            return ToErrorResult(exception);
+        }
+
         if (!request.HasFormContentType)
         {
             return ValidationError(
@@ -229,14 +252,37 @@ public static class MessageEndpoints
                 MessageConstants.Messages.InvalidRequest);
         }
 
-        var form = await request.ReadFormAsync(cancellationToken);
-        if (form.Files.Count > 0)
+        var maxRequestBodySize = request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (maxRequestBodySize is { IsReadOnly: false })
         {
-            return TypedResults.Json(
-                new ApiErrorResponse(
-                    MessageConstants.ErrorCodes.AttachmentsNotImplemented,
-                    MessageConstants.Messages.AttachmentsNotImplemented),
-                statusCode: StatusCodes.Status501NotImplemented);
+            maxRequestBodySize.MaxRequestBodySize =
+                MessageConstants.MaxAttachmentSizeBytes + 64 * 1024;
+        }
+
+        IFormCollection form;
+        try
+        {
+            form = await request.ReadFormAsync(cancellationToken);
+        }
+        catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return Error(
+                MessageConstants.ErrorCodes.FileTooLarge,
+                MessageConstants.Messages.AttachmentTooLarge,
+                StatusCodes.Status413PayloadTooLarge);
+        }
+        catch (InvalidDataException)
+        {
+            return ValidationError(
+                MessageConstants.Fields.File,
+                MessageConstants.Messages.InvalidRequest);
+        }
+
+        if (form.Files.Count > 1 || form.Files.Any(file => file.Name != MessageConstants.Fields.File))
+        {
+            return ValidationError(
+                MessageConstants.Fields.File,
+                MessageConstants.Messages.TooManyAttachments);
         }
 
         if (!Guid.TryParse(form[MessageConstants.Fields.ClientMessageId], out var clientMessageId) ||
@@ -248,10 +294,11 @@ public static class MessageEndpoints
         }
 
         var content = form[MessageConstants.Fields.Content].ToString();
+        var attachment = form.Files.SingleOrDefault();
         try
         {
             var result = await service.SendAsync(
-                CurrentUserId(principal), target, clientMessageId, content, cancellationToken);
+                CurrentUserId(principal), target, clientMessageId, content, attachment, cancellationToken);
             if (result.WasChanged)
             {
                 await events.MessageCreatedAsync(result.Message, result.RecipientIds, cancellationToken);
@@ -261,6 +308,32 @@ public static class MessageEndpoints
             }
 
             return TypedResults.Ok(result.Message);
+        }
+        catch (MessageException exception)
+        {
+            return ToErrorResult(exception);
+        }
+    }
+
+    private static async Task<IResult> DownloadAttachmentAsync(
+        long attachmentId,
+        ClaimsPrincipal principal,
+        IMessageService service,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        if (attachmentId <= 0)
+        {
+            return Error(ApiErrorCodes.NotFound, MessageConstants.Messages.MessageNotFound, StatusCodes.Status404NotFound);
+        }
+
+        try
+        {
+            var file = await service.DownloadAttachmentAsync(
+                CurrentUserId(principal), attachmentId, cancellationToken);
+            context.Response.Headers.XContentTypeOptions = "nosniff";
+            context.Response.Headers.CacheControl = "private, no-store";
+            return TypedResults.File(file.Content, file.ContentType, file.FileName);
         }
         catch (MessageException exception)
         {
@@ -327,6 +400,14 @@ public static class MessageEndpoints
             MessageConstants.ErrorCodes.ClientMessageIdConflict,
             exception.Message,
             StatusCodes.Status409Conflict),
+        AttachmentTooLargeException => Error(
+            MessageConstants.ErrorCodes.FileTooLarge,
+            exception.Message,
+            StatusCodes.Status413PayloadTooLarge),
+        UnsupportedAttachmentTypeException => Error(
+            MessageConstants.ErrorCodes.UnsupportedFileType,
+            exception.Message,
+            StatusCodes.Status415UnsupportedMediaType),
         _ => throw new InvalidOperationException(exception.Message, exception)
     };
 

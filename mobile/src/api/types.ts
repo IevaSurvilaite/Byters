@@ -16,7 +16,8 @@ export type ErrorCode =
   | "OWNER_MUST_TRANSFER"
   | "MESSAGE_DELETED"
   | "CLIENT_MESSAGE_ID_CONFLICT"
-  | "ATTACHMENTS_NOT_IMPLEMENTED";
+  | "FILE_TOO_LARGE"
+  | "UNSUPPORTED_FILE_TYPE";
 
 export interface ApiErrorBody {
   error: ErrorCode;
@@ -69,7 +70,6 @@ export interface DirectConversation {
   id: number;
   type: "direct";
   participant: PublicUser;
-  /** Always null until the messages module exists on the server. */
   /** The newest message, or null when there are none yet (FR-2.4). */
   last_message: ChatMessage | null;
   created_at: IsoDateTime;
@@ -80,7 +80,6 @@ export interface ChannelConversation {
   type: "channel";
   channel_id: number;
   title: string;
-  /** Always null until the messages module exists on the server. */
   /** The newest message, or null when there are none yet (FR-2.4). */
   last_message: ChatMessage | null;
   created_at: IsoDateTime;
@@ -129,6 +128,30 @@ export interface ConversationRef {
   id: number;
 }
 
+/** A file attached to a message (openapi: FileAttachment). download_url needs the bearer token. */
+export interface FileAttachment {
+  id: number;
+  file_name: string;
+  size_bytes: number;
+  content_type: string;
+  /** API path such as /api/v1/files/5/download; not a public link. */
+  download_url: string;
+  created_at: IsoDateTime;
+}
+
+/** A file the user picked on the device, before it is uploaded. */
+export interface PickedFile {
+  /** Local file URI (phone) or object URL (web). */
+  uri: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  /** The browser File; only on web, where FormData needs the real object. */
+  webFile?: Blob;
+  /** Reads the file on the phone, through the picker's own read permission. */
+  readBytes?: () => Promise<Uint8Array>;
+}
+
 /** A chat message. Deleted messages keep their place but lose their content (BR-10). */
 export interface ChatMessage {
   id: number;
@@ -144,6 +167,8 @@ export interface ChatMessage {
   created_at: IsoDateTime;
   edited_at: IsoDateTime | null;
   deleted_at: IsoDateTime | null;
+  /** At most one file; null or missing when there is none or the message is deleted. */
+  attachment?: FileAttachment | null;
 }
 
 /** GET .../messages: items are oldest first; pages hold up to 30 messages (FR-4.2). */
@@ -165,7 +190,9 @@ export interface MessagePageQuery {
 /** Sending again with the same client_message_id returns the first message (no duplicate). */
 export interface SendMessageRequest {
   client_message_id: string;
+  /** May be empty only when a file is attached. */
   content: string;
+  file?: PickedFile;
 }
 
 /** Events the SignalR hub sends to every participant of the conversation (FR-6.1). */

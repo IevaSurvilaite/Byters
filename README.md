@@ -165,7 +165,7 @@ Run these commands from the repository root in PowerShell.
    If your user is not allowed to access Docker, prefix this command with `sudo`.
    PostgreSQL is published on host port `5433` by default, leaving a local PostgreSQL service on `5432` undisturbed. You can change `POSTGRES_HOST_PORT` in `.env` if needed.
 
-3. Configure the API's connection string, apply the checked-in initial migration, then start the API:
+3. Configure the API's connection string, apply the checked-in migrations, then start the API:
 
    ```bash
    export ConnectionStrings__DefaultConnection='Host=localhost;Port=5433;Database=linkspace;Username=linkspace;Password=YOUR_LOCAL_DB_PASSWORD'
@@ -177,6 +177,8 @@ Run these commands from the repository root in PowerShell.
    ```
 
    Replace `<computer-LAN-IP>` with your computer's Wi-Fi address, and substitute the database password used in `.env`. Set `YOUR_EMAIL_APP_PASSWORD` to the app password for the configured SMTP account. These settings make the email link and browser API request reachable from a phone on the same Wi-Fi network; `AllowedOrigins__2` permits the Expo web origin. The `dotnet user-secrets` value stays on your development computer and must not be committed. The API health check is at `http://localhost:5000/health`; the development OpenAPI document is at `http://localhost:5000/openapi/v1.json`.
+
+   Message attachments are stored on the API host under `backend/src/LinkSpace.Api/App_Data/attachments` by default, outside the public web root. Set `FileStorage__RootPath` to an absolute path to use a separate local volume. The checked-in file-attachment migration is applied by the database update command above. Uploads accept one file up to 10 MiB; the server checks its content and rejects executable types. Downloads require a current bearer token and current access to the conversation or channel.
 
 4. Find the computer's Wi-Fi LAN address (for example, `ip addr` on Linux). Copy the mobile environment template, edit the address, then install and start the app:
 
@@ -191,6 +193,27 @@ Run these commands from the repository root in PowerShell.
    To open verification links in a phone browser, open the URL printed by Expo on the phone (default port `8081`). If Expo uses a different port, use that same origin in `Auth__EmailVerificationBaseUrl` and `AllowedOrigins__2`, then restart the API. The phone and computer must be on the same network, and any active computer firewall must allow inbound TCP ports `8081` and `5000` from that network. Open `http://<computer-LAN-IP>:5000/health` on the phone to check API reachability. If it does not load, check the firewall, the computer's current LAN IP, and whether the Wi-Fi blocks device-to-device connections. If it loads but verification displays “Load failed”, ensure `EXPO_PUBLIC_API_URL` uses that IP and `AllowedOrigins__2` exactly matches the web origin, then restart Expo and the API as appropriate. Request a new verification email after changing the URL settings. Do not use `localhost` in the email URL or mobile API URL: on a phone, it refers to the phone itself. 
 
    If the app cannot reach the API, first open `http://<computer-LAN-IP>:5000/health` in the phone's browser and confirm `EXPO_PUBLIC_API_URL` uses the computer's current LAN IP, not `localhost`. Restart Expo after changing `.env`. When using a phone hotspot, the phone may not be able to reach devices connected to its hotspot; if the health URL does not open, try a shared Wi-Fi router or a separate secure tunnel for the API.
+
+## Test message attachments
+
+After starting the API and logging in with a verified account, send an attachment to a channel where you are a member:
+
+```bash
+curl -X POST http://localhost:5000/api/v1/channels/CHANNEL_ID/messages \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "client_message_id=$(uuidgen)" \
+  -F "content=Optional message text" \
+  -F "file=@/path/to/file.png"
+```
+
+The response includes the attachment ID and download path. Download it with the same bearer token:
+
+```bash
+curl -OJ http://localhost:5000/api/v1/files/ATTACHMENT_ID/download \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+The same upload flow is available at `/api/v1/conversations/CONVERSATION_ID/messages`. Leave out `content` to send a file-only message. Attempts to download a file after losing channel membership, or after its message is deleted, are rejected.
 
 ## Useful commands
 

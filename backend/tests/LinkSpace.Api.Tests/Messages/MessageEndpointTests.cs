@@ -101,21 +101,80 @@ public sealed class MessageEndpointTests(MessageModuleApiFactory factory)
     }
 
     [Fact]
-    public async Task SendMessage_RejectsAttachmentsOutsideTextMessagingScope()
+    public async Task SendMessage_AcceptsAnAttachmentWithoutText()
     {
         using var request = MessageModuleApiFactory.AuthenticatedRequest(
             HttpMethod.Post, "/api/v1/channels/3/messages");
         using var content = new MultipartFormDataContent();
-        using var file = new ByteArrayContent([1, 2, 3]);
+        content.Add(new StringContent(Guid.NewGuid().ToString()), "client_message_id");
+        using var file = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
         file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         content.Add(file, "file", "attachment.bin");
         request.Content = content;
 
         var response = await _client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
-        var error = await response.Content.ReadFromJsonAsync<ApiErrorResponse>();
-        Assert.Equal(MessageConstants.ErrorCodes.AttachmentsNotImplemented, error?.Error);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.True(_service.ReceivedAttachment);
+        Assert.Equal(string.Empty, _service.RequestedContent);
+        Assert.Equal(MessageConstants.Events.Created, Assert.Single(_events.Events).Name);
+    }
+
+    [Fact]
+    public async Task SendMessage_RejectsMoreThanOneAttachment()
+    {
+        using var request = MessageModuleApiFactory.AuthenticatedRequest(
+            HttpMethod.Post, "/api/v1/channels/3/messages");
+        using var content = new MultipartFormDataContent();
+        content.Add(new StringContent(Guid.NewGuid().ToString()), "client_message_id");
+        content.Add(new ByteArrayContent([1]), "file", "one.txt");
+        content.Add(new ByteArrayContent([2]), "file", "two.txt");
+        request.Content = content;
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0, _service.SendCalls);
+        Assert.Empty(_events.Events);
+    }
+
+    [Fact]
+    public async Task SendMessage_MapsAttachmentValidationFailuresToDocumentedStatusCodes()
+    {
+        using var tooLargeRequest = CreateAttachmentRequest();
+        _service.SendException = new AttachmentTooLargeException();
+
+        var tooLargeResponse = await _client.SendAsync(tooLargeRequest);
+        var tooLargeError = await tooLargeResponse.Content.ReadFromJsonAsync<ApiErrorResponse>();
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooLargeResponse.StatusCode);
+        Assert.Equal(MessageConstants.ErrorCodes.FileTooLarge, tooLargeError?.Error);
+
+        _service.SendException = new UnsupportedAttachmentTypeException();
+        using var unsupportedRequest = CreateAttachmentRequest();
+
+        var unsupportedResponse = await _client.SendAsync(unsupportedRequest);
+        var unsupportedError = await unsupportedResponse.Content.ReadFromJsonAsync<ApiErrorResponse>();
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, unsupportedResponse.StatusCode);
+        Assert.Equal(MessageConstants.ErrorCodes.UnsupportedFileType, unsupportedError?.Error);
+    }
+
+    [Fact]
+    public async Task DownloadAttachment_ReturnsAnAuthorizedFileAsAnAttachment()
+    {
+        using var request = MessageModuleApiFactory.AuthenticatedRequest(
+            HttpMethod.Get, "/api/v1/files/17/download");
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.True(response.Headers.CacheControl?.Private);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal("test file", await response.Content.ReadAsStringAsync());
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
     }
 
     private static HttpRequestMessage CreateSendRequest(string url)
@@ -124,6 +183,17 @@ public sealed class MessageEndpointTests(MessageModuleApiFactory factory)
         var content = new MultipartFormDataContent();
         content.Add(new StringContent(Guid.NewGuid().ToString()), "client_message_id");
         content.Add(new StringContent("hello"), "content");
+        request.Content = content;
+        return request;
+    }
+
+    private static HttpRequestMessage CreateAttachmentRequest()
+    {
+        var request = MessageModuleApiFactory.AuthenticatedRequest(
+            HttpMethod.Post, "/api/v1/channels/3/messages");
+        var content = new MultipartFormDataContent();
+        content.Add(new StringContent(Guid.NewGuid().ToString()), "client_message_id");
+        content.Add(new ByteArrayContent([0x89, 0x50, 0x4E, 0x47]), "file", "file.png");
         request.Content = content;
         return request;
     }

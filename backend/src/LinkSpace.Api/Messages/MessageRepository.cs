@@ -46,7 +46,8 @@ public sealed class MessageRepository(AppDbContext db) : IMessageRepository
         long senderId,
         MessageTarget target,
         Guid clientMessageId,
-        string content,
+        string? content,
+        NewAttachmentMetadata? attachment,
         CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -79,14 +80,26 @@ public sealed class MessageRepository(AppDbContext db) : IMessageRepository
             ChannelId = target.ChannelId,
             ClientMessageId = clientMessageId,
             SequenceNo = (latestSequence ?? 0) + 1,
-            Content = content
+            Content = content,
+            Attachment = attachment is null
+                ? null
+                : new FileAttachment
+                {
+                    FileName = attachment.FileName,
+                    SizeBytes = attachment.SizeBytes,
+                    ContentType = attachment.ContentType,
+                    StorageKey = attachment.StorageKey
+                }
         };
         db.Messages.Add(message);
 
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            var savedMessage = await FindByIdAsync(message.Id, cancellationToken)
+                ?? throw new InvalidOperationException();
             await transaction.CommitAsync(cancellationToken);
+            return new MessageWriteResult(savedMessage, WasCreated: true);
         }
         catch (DbUpdateException exception) when (IsClientMessageIdConflict(exception))
         {
@@ -102,10 +115,6 @@ public sealed class MessageRepository(AppDbContext db) : IMessageRepository
             EnsureSameTarget(existing, target);
             return new MessageWriteResult(existing, WasCreated: false);
         }
-
-        var savedMessage = await FindByIdAsync(message.Id, cancellationToken)
-            ?? throw new InvalidOperationException();
-        return new MessageWriteResult(savedMessage, WasCreated: true);
     }
 
     public async Task<IReadOnlyList<Message>> ListAsync(
@@ -137,7 +146,14 @@ public sealed class MessageRepository(AppDbContext db) : IMessageRepository
     public Task<Message?> FindByIdAsync(long messageId, CancellationToken cancellationToken) =>
         db.Messages.AsNoTracking()
             .Include(message => message.Sender)
+            .Include(message => message.Attachment)
             .SingleOrDefaultAsync(message => message.Id == messageId, cancellationToken);
+
+    public Task<FileAttachment?> FindAttachmentByIdAsync(
+        long attachmentId, CancellationToken cancellationToken) =>
+        db.FileAttachments.AsNoTracking()
+            .Include(attachment => attachment.Message)
+            .SingleOrDefaultAsync(attachment => attachment.Id == attachmentId, cancellationToken);
 
     public Task<int> UpdateContentAsync(
         long messageId, string content, DateTimeOffset editedAt, CancellationToken cancellationToken) =>
@@ -181,7 +197,9 @@ public sealed class MessageRepository(AppDbContext db) : IMessageRepository
 
     private IQueryable<Message> QueryTarget(MessageTarget target)
     {
-        var query = db.Messages.AsNoTracking().Include(message => message.Sender);
+        var query = db.Messages.AsNoTracking()
+            .Include(message => message.Sender)
+            .Include(message => message.Attachment);
         return target.ConversationId is { } conversationId
             ? query.Where(message => message.PrivateConversationId == conversationId)
             : query.Where(message => message.ChannelId == target.ChannelId);
@@ -191,6 +209,7 @@ public sealed class MessageRepository(AppDbContext db) : IMessageRepository
         long senderId, Guid clientMessageId, CancellationToken cancellationToken) =>
         await db.Messages.AsNoTracking()
             .Include(message => message.Sender)
+            .Include(message => message.Attachment)
             .SingleOrDefaultAsync(
                 message => message.SenderId == senderId && message.ClientMessageId == clientMessageId,
                 cancellationToken);

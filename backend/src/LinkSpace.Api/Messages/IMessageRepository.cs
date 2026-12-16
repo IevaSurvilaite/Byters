@@ -11,7 +11,8 @@ public interface IMessageRepository
         long senderId,
         MessageTarget target,
         Guid clientMessageId,
-        string content,
+        string? content,
+        NewAttachmentMetadata? attachment,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Message>> ListAsync(
@@ -22,6 +23,8 @@ public interface IMessageRepository
         CancellationToken cancellationToken);
 
     Task<Message?> FindByIdAsync(long messageId, CancellationToken cancellationToken);
+
+    Task<FileAttachment?> FindAttachmentByIdAsync(long attachmentId, CancellationToken cancellationToken);
 
     Task<int> UpdateContentAsync(
         long messageId, string content, DateTimeOffset editedAt, CancellationToken cancellationToken);

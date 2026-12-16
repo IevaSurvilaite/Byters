@@ -10,6 +10,7 @@ internal sealed class FakeMessageRepository : IMessageRepository
     private readonly Dictionary<long, HashSet<long>> _channels = [];
     private readonly List<Message> _messages = [];
     private long _nextMessageId = 1;
+    private long _nextAttachmentId = 1;
 
     public void AddUser(long id, string displayName) =>
         _users[id] = new User
@@ -61,7 +62,8 @@ internal sealed class FakeMessageRepository : IMessageRepository
         long senderId,
         MessageTarget target,
         Guid clientMessageId,
-        string content,
+        string? content,
+        NewAttachmentMetadata? attachment,
         CancellationToken cancellationToken)
     {
         var existing = _messages.SingleOrDefault(message =>
@@ -93,6 +95,20 @@ internal sealed class FakeMessageRepository : IMessageRepository
             Content = content,
             Sender = _users[senderId]
         };
+        if (attachment is not null)
+        {
+            message.Attachment = new FileAttachment
+            {
+                Id = _nextAttachmentId++,
+                MessageId = message.Id,
+                FileName = attachment.FileName,
+                SizeBytes = attachment.SizeBytes,
+                ContentType = attachment.ContentType,
+                StorageKey = attachment.StorageKey,
+                Message = message
+            };
+        }
+
         _messages.Add(message);
         return Task.FromResult(new MessageWriteResult(message, WasCreated: true));
     }
@@ -125,6 +141,11 @@ internal sealed class FakeMessageRepository : IMessageRepository
 
     public Task<Message?> FindByIdAsync(long messageId, CancellationToken cancellationToken) =>
         Task.FromResult(_messages.SingleOrDefault(message => message.Id == messageId));
+
+    public Task<FileAttachment?> FindAttachmentByIdAsync(
+        long attachmentId, CancellationToken cancellationToken) =>
+        Task.FromResult(_messages.Select(message => message.Attachment)
+            .SingleOrDefault(attachment => attachment?.Id == attachmentId));
 
     public Task<int> UpdateContentAsync(
         long messageId, string content, DateTimeOffset editedAt, CancellationToken cancellationToken)

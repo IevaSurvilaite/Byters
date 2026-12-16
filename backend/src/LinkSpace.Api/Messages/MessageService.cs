@@ -1,17 +1,21 @@
 using LinkSpace.Api.Data.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace LinkSpace.Api.Messaging;
 
-public sealed class MessageService(IMessageRepository repository) : IMessageService
+public sealed class MessageService(
+    IMessageRepository repository,
+    IAttachmentStorage attachmentStorage,
+    ILogger<MessageService> logger) : IMessageService
 {
     public async Task<MessageMutationResult> SendAsync(
         long senderId,
         MessageTarget target,
         Guid clientMessageId,
-        string content,
+        string? content,
+        IFormFile? attachment,
         CancellationToken cancellationToken)
     {
-        ValidateContent(content);
         if (clientMessageId == Guid.Empty)
         {
             throw new MessageValidationException(
@@ -20,14 +24,66 @@ public sealed class MessageService(IMessageRepository repository) : IMessageServ
         }
 
         await EnsureAccessAsync(target, senderId, cancellationToken);
-        var result = await repository.AddAsync(
-            senderId, target, clientMessageId, content, cancellationToken);
+        var normalizedContent = ValidateContent(content, attachment is not null);
+        ValidatedAttachment? validatedAttachment = null;
+        if (attachment is not null)
+        {
+            validatedAttachment = await AttachmentFileValidator.ValidateAsync(attachment, cancellationToken);
+        }
+
+        string? storageKey = null;
+        if (attachment is not null)
+        {
+            storageKey = await attachmentStorage.SaveAsync(attachment, cancellationToken);
+        }
+
+        MessageWriteResult result;
+        try
+        {
+            var metadata = validatedAttachment is null || storageKey is null
+                ? null
+                : new NewAttachmentMetadata(
+                    validatedAttachment.FileName,
+                    validatedAttachment.SizeBytes,
+                    validatedAttachment.ContentType,
+                    storageKey);
+            result = await repository.AddAsync(
+                senderId, target, clientMessageId, normalizedContent, metadata, cancellationToken);
+            if (!result.WasCreated && storageKey is not null)
+            {
+                await attachmentStorage.DeleteAsync(storageKey, CancellationToken.None);
+            }
+        }
+        catch (Exception operationException) when (storageKey is not null)
+        {
+            try
+            {
+                await attachmentStorage.DeleteAsync(storageKey, CancellationToken.None);
+            }
+            catch (Exception cleanupException)
+            {
+                logger.LogError(
+                    cleanupException,
+                    "Failed to clean up an attachment after its message could not be saved.");
+                throw new AggregateException(
+                    "The attachment upload failed and its temporary storage could not be cleaned up.",
+                    operationException,
+                    cleanupException);
+            }
+
+            throw;
+        }
+
         var recipientIds = result.WasCreated
             ? await repository.ListRecipientIdsAsync(target, cancellationToken)
             : [];
         return new MessageMutationResult(
             MessageResponse.From(result.Message), recipientIds, result.WasCreated);
     }
+
+    public Task EnsureCanSendAsync(
+        long currentUserId, MessageTarget target, CancellationToken cancellationToken) =>
+        EnsureAccessAsync(target, currentUserId, cancellationToken);
 
     public async Task<MessagePageResponse> ListAsync(
         long currentUserId,
@@ -165,6 +221,23 @@ public sealed class MessageService(IMessageRepository repository) : IMessageServ
         return new MessageMutationResult(MessageResponse.From(message), recipientIds, WasChanged: true);
     }
 
+    public async Task<AttachmentDownload> DownloadAttachmentAsync(
+        long currentUserId, long attachmentId, CancellationToken cancellationToken)
+    {
+        var attachment = await repository.FindAttachmentByIdAsync(attachmentId, cancellationToken)
+            ?? throw new MessageNotFoundException(MessageConstants.Messages.MessageNotFound);
+        if (attachment.Message.DeletedAt is not null)
+        {
+            throw new MessageNotFoundException(MessageConstants.Messages.MessageNotFound);
+        }
+
+        await EnsureAccessAsync(TargetFrom(attachment.Message), currentUserId, cancellationToken);
+        return new AttachmentDownload(
+            attachmentStorage.OpenRead(attachment.StorageKey),
+            attachment.FileName,
+            attachment.ContentType);
+    }
+
     private async Task<Message> FindAccessibleMessageAsync(
         long messageId, long currentUserId, CancellationToken cancellationToken)
     {
@@ -195,21 +268,23 @@ public sealed class MessageService(IMessageRepository repository) : IMessageServ
         }
     }
 
-    private static void ValidateContent(string? content)
+    private static string? ValidateContent(string? content, bool hasAttachment = false)
     {
-        if (string.IsNullOrWhiteSpace(content))
+        if (content?.Length > MessageConstants.ContentMaxLength)
+        {
+            throw new MessageValidationException(
+                MessageConstants.Fields.Content,
+                MessageConstants.Messages.ContentTooLong);
+        }
+
+        if (string.IsNullOrWhiteSpace(content) && !hasAttachment)
         {
             throw new MessageValidationException(
                 MessageConstants.Fields.Content,
                 MessageConstants.Messages.InvalidContent);
         }
 
-        if (content.Length > MessageConstants.ContentMaxLength)
-        {
-            throw new MessageValidationException(
-                MessageConstants.Fields.Content,
-                MessageConstants.Messages.ContentTooLong);
-        }
+        return string.IsNullOrWhiteSpace(content) ? null : content;
     }
 
     private static void EnsureAuthor(Message message, long currentUserId)
