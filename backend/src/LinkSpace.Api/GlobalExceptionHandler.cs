@@ -5,6 +5,8 @@ namespace LinkSpace.Api;
 public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger)
     : IExceptionHandler
 {
+    private const string LogMessage = "Unhandled exception while processing {Method} {Path}";
+
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
@@ -12,7 +14,7 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
     {
         logger.LogError(
             exception,
-            "Unhandled exception while processing {Method} {Path}",
+            LogMessage,
             httpContext.Request.Method,
             httpContext.Request.Path);
 
@@ -21,7 +23,7 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
         await httpContext.Response.WriteAsJsonAsync(
             new ApiErrorResponse(
                 ApiErrorCodes.InternalServerError,
-                "An unexpected error occurred."),
+                ApiErrorMessages.InternalServerError),
             cancellationToken);
 
         return true;
