@@ -25,11 +25,11 @@ export interface ChatApi {
   resendVerification(email: string): Promise<MessageResponse>;
   verifyEmail(token: string): Promise<Session>;
   logout(): Promise<void>;
-  /** Not on the server yet (no endpoint in openapi.yaml); proposed as DELETE /users/me. */
+  /** DELETE /users/me: removes the account and ends every session. */
   deleteAccount(): Promise<void>;
-  /** FR-2.1: openapi.yaml searchUsers. Not on the server yet, so it gives 404 until it is. */
+  /** FR-2.1: matches display name or email; emails are never returned, nor the user themself. */
   searchUsers(query: string): Promise<UserPage>;
-  /** Needs the conversation list on the server; until it is merged it fails with 404. */
+  /** FR-2.4: direct conversations and channel memberships, newest message first. */
   getConversations(cursor?: string): Promise<ConversationPage>;
   createDirectConversation(userId: number): Promise<DirectConversation>;
   listChannels(cursor?: string): Promise<ChannelPage>;
