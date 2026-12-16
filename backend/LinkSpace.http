@@ -1,0 +1,46 @@
+@baseUrl = http://localhost:5000/api/v1
+@token = YOUR_ACCESS_TOKEN
+@channelId = 1
+@conversationId = 1
+@attachmentId = 1
+@filePath = ./sample.png
+
+### Send a file in a channel message
+POST {{baseUrl}}/channels/{{channelId}}/messages
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=LinkSpaceBoundary
+
+--LinkSpaceBoundary
+Content-Disposition: form-data; name="client_message_id"
+
+{{$guid}}
+--LinkSpaceBoundary
+Content-Disposition: form-data; name="content"
+
+Optional message text
+--LinkSpaceBoundary
+Content-Disposition: form-data; name="file"; filename="sample.png"
+Content-Type: image/png
+
+< {{filePath}}
+--LinkSpaceBoundary--
+
+### Send a file in a direct-conversation message
+POST {{baseUrl}}/conversations/{{conversationId}}/messages
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=LinkSpaceBoundary
+
+--LinkSpaceBoundary
+Content-Disposition: form-data; name="client_message_id"
+
+{{$guid}}
+--LinkSpaceBoundary
+Content-Disposition: form-data; name="file"; filename="sample.png"
+Content-Type: image/png
+
+< {{filePath}}
+--LinkSpaceBoundary--
+
+### Download an attachment
+GET {{baseUrl}}/files/{{attachmentId}}/download
+Authorization: Bearer {{token}}

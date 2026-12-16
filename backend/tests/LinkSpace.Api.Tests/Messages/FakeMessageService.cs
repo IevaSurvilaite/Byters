@@ -1,5 +1,7 @@
+using System.Text;
 using LinkSpace.Api.Conversations;
 using LinkSpace.Api.Messaging;
+using Microsoft.AspNetCore.Http;
 
 namespace LinkSpace.Api.Tests.Messages;
 
@@ -19,6 +21,8 @@ internal sealed class FakeMessageService : IMessageService
     public MessageTarget RequestedTarget { get; private set; }
     public string? RequestedContent { get; private set; }
     public int SendCalls { get; private set; }
+    public bool ReceivedAttachment { get; private set; }
+    public MessageException? SendException { get; set; }
 
     public void Reset()
     {
@@ -33,20 +37,37 @@ internal sealed class FakeMessageService : IMessageService
         RequestedTarget = default;
         RequestedContent = null;
         SendCalls = 0;
+        ReceivedAttachment = false;
+        SendException = null;
     }
 
     public Task<MessageMutationResult> SendAsync(
         long senderId,
         MessageTarget target,
         Guid clientMessageId,
-        string content,
+        string? content,
+        IFormFile? attachment,
         CancellationToken cancellationToken)
     {
+        if (SendException is not null)
+        {
+            throw SendException;
+        }
+
         RequestedUserId = senderId;
         RequestedTarget = target;
         RequestedContent = content;
+        ReceivedAttachment = attachment is not null;
         SendCalls++;
         return Task.FromResult(SendResult);
+    }
+
+    public Task EnsureCanSendAsync(
+        long currentUserId, MessageTarget target, CancellationToken cancellationToken)
+    {
+        RequestedUserId = currentUserId;
+        RequestedTarget = target;
+        return Task.CompletedTask;
     }
 
     public Task<MessagePageResponse> ListAsync(
@@ -76,6 +97,13 @@ internal sealed class FakeMessageService : IMessageService
         RequestedUserId = currentUserId;
         return Task.FromResult(DeleteResult);
     }
+
+    public Task<AttachmentDownload> DownloadAttachmentAsync(
+        long currentUserId, long attachmentId, CancellationToken cancellationToken) =>
+        Task.FromResult(new AttachmentDownload(
+            new MemoryStream(Encoding.UTF8.GetBytes("test file")),
+            "test.txt",
+            "text/plain"));
 
     public static MessageResponse SampleMessage(
         bool edited = false, bool deleted = false) =>
