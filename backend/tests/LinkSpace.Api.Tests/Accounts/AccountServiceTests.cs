@@ -1,4 +1,5 @@
 using LinkSpace.Api.Accounts;
+using LinkSpace.Api.Hubs;
 
 namespace LinkSpace.Api.Tests.Accounts;
 
@@ -9,11 +10,12 @@ public sealed class AccountServiceTests
     private static readonly DateTimeOffset Now = new(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
 
     private readonly FakeAccountRepository _repository = new();
+    private readonly UserConnectionRegistry _connections = new();
     private readonly AccountService _service;
 
     public AccountServiceTests()
     {
-        _service = new AccountService(_repository);
+        _service = new AccountService(_repository, _connections);
     }
 
     [Fact]
@@ -82,5 +84,23 @@ public sealed class AccountServiceTests
         await _service.DeleteAccountAsync(User, CancellationToken.None);
 
         Assert.Empty(_repository.Plans);
+    }
+
+    [Fact]
+    public async Task Delete_RevokesAllLiveConnectionsAndPreventsReconnects()
+    {
+        var firstConnectionAborted = false;
+        var secondConnectionAborted = false;
+        var otherUserConnectionAborted = false;
+        Assert.True(_connections.TryRegister(User, "first", () => firstConnectionAborted = true));
+        Assert.True(_connections.TryRegister(User, "second", () => secondConnectionAborted = true));
+        Assert.True(_connections.TryRegister(2, "other-user", () => otherUserConnectionAborted = true));
+
+        await _service.DeleteAccountAsync(User, CancellationToken.None);
+
+        Assert.True(firstConnectionAborted);
+        Assert.True(secondConnectionAborted);
+        Assert.False(otherUserConnectionAborted);
+        Assert.False(_connections.TryRegister(User, "late", () => { }));
     }
 }

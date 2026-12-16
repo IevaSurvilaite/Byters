@@ -1,6 +1,7 @@
 using LinkSpace.Api.Data;
 using LinkSpace.Api.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using static LinkSpace.Api.Accounts.AccountConstants;
 
 namespace LinkSpace.Api.Accounts;
@@ -38,25 +39,33 @@ public sealed class AccountRepository(AppDbContext db) : IAccountRepository
         // Everything happens in one transaction: either the whole account is deleted or nothing changes.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        var changed = !await DeleteEmptyChannelsAsync(plan, cancellationToken)
-            || !await RemoveMembershipsAsync(plan, cancellationToken)
-            || !await HandOverOwnershipAsync(plan, cancellationToken);
-        if (changed)
+        try
         {
-            await transaction.RollbackAsync(cancellationToken);
+            var changed = !await DeleteEmptyChannelsAsync(plan, cancellationToken)
+                || !await RemoveMembershipsAsync(plan, cancellationToken)
+                || !await HandOverOwnershipAsync(plan, cancellationToken);
+            if (changed)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return false;
+            }
+
+            await DeleteMessageContentAsync(plan, cancellationToken);
+            await DeleteSessionsAsync(plan.UserId, cancellationToken);
+            if (!await AnonymizeUserAsync(plan, cancellationToken))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return false;
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        }
+        catch (Exception exception) when (IsOwnerUniquenessViolation(exception))
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
             return false;
         }
-
-        await DeleteMessageContentAsync(plan, cancellationToken);
-        await DeleteSessionsAsync(plan.UserId, cancellationToken);
-        if (!await AnonymizeUserAsync(plan, cancellationToken))
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return false;
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-        return true;
     }
 
     /// <summary>Deletes owned channels that have no other members (their messages go with them).</summary>
@@ -158,4 +167,23 @@ public sealed class AccountRepository(AppDbContext db) : IAccountRepository
                 cancellationToken);
         return anonymized == 1;
     }
+
+    private static bool IsOwnerUniquenessViolation(Exception exception) =>
+        exception switch
+        {
+            PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: OwnerChannelUniqueIndex
+            } => true,
+            DbUpdateException
+            {
+                InnerException: PostgresException
+                {
+                    SqlState: PostgresErrorCodes.UniqueViolation,
+                    ConstraintName: OwnerChannelUniqueIndex
+                }
+            } => true,
+            _ => false
+        };
 }

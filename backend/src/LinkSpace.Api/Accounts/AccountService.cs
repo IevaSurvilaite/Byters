@@ -1,8 +1,11 @@
+using LinkSpace.Api.Hubs;
 using static LinkSpace.Api.Accounts.AccountConstants;
 
 namespace LinkSpace.Api.Accounts;
 
-public sealed class AccountService(IAccountRepository repository) : IAccountService
+public sealed class AccountService(
+    IAccountRepository repository,
+    IUserConnectionRegistry connections) : IAccountService
 {
     public async Task DeleteAccountAsync(long userId, CancellationToken cancellationToken)
     {
@@ -12,6 +15,7 @@ public sealed class AccountService(IAccountRepository repository) : IAccountServ
         {
             if (!await repository.IsActiveUserAsync(userId, cancellationToken))
             {
+                connections.RevokeUser(userId);
                 return;
             }
 
@@ -19,6 +23,7 @@ public sealed class AccountService(IAccountRepository repository) : IAccountServ
             var plan = BuildPlan(userId, ownedChannels);
             if (await repository.TryDeleteAccountAsync(plan, cancellationToken))
             {
+                connections.RevokeUser(userId);
                 return;
             }
         }

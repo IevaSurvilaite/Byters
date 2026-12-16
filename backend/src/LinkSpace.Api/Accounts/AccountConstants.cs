@@ -10,6 +10,7 @@ public static class AccountConstants
     public const string DeletedEmailPrefix = "deleted-";
     public const string DeletedEmailDomain = "@deleted.invalid";
     public const string DeletionFailed = "Account deletion did not succeed after several attempts.";
+    public const string OwnerChannelUniqueIndex = "IX_channel_members_ChannelId";
 
     public static class Routes
     {
