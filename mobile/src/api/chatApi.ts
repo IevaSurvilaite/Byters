@@ -18,7 +18,7 @@ import type {
   UserPage,
 } from "./types";
 
-/** Endpoints of the merged and pending backend modules; add more as they are merged. */
+/** Every backend endpoint the app calls. */
 export interface ChatApi {
   login(body: LoginRequest): Promise<Session>;
   register(body: RegisterRequest): Promise<MessageResponse>;

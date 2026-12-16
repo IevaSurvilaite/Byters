@@ -9,7 +9,7 @@ import { Avatar } from "../components/Avatar";
 import { text } from "../translations";
 import { colors } from "../theme";
 
-/** The signed-in user's details and sign-out. Editing the profile (FR-1.7) is not in scope yet. */
+/** The signed-in user's details, sign-out and account deletion. Editing the profile (FR-1.7) is not in scope yet. */
 export function ProfileScreen() {
   const { session, signOut, deleteAccount } = useAuth();
   const user = session?.user;
