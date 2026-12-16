@@ -1,7 +1,9 @@
 using System.Net.Http.Json;
 using LinkSpace.Api;
+using LinkSpace.Api.Accounts;
 using LinkSpace.Api.Channels;
 using LinkSpace.Api.Conversations;
+using LinkSpace.Api.Tests.Accounts;
 using LinkSpace.Api.Tests.Channels;
 using LinkSpace.Api.Tests.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
@@ -12,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LinkSpace.Api.Tests.Conversations;
 
 /// <summary>
-/// Test host with only the conversations and channels endpoints.
+/// Test host with only the conversations, channels and account deletion endpoints.
 /// Services are replaced by fakes, so endpoint tests check HTTP behaviour only (black-box).
 /// </summary>
 public sealed class ConversationModuleApiFactory : IAsyncLifetime
@@ -24,6 +26,7 @@ public sealed class ConversationModuleApiFactory : IAsyncLifetime
     public HttpClient Client { get; private set; } = null!;
     public FakeConversationService ConversationService => _app.Services.GetRequiredService<FakeConversationService>();
     public FakeChannelService ChannelService => _app.Services.GetRequiredService<FakeChannelService>();
+    public FakeAccountService AccountService => _app.Services.GetRequiredService<FakeAccountService>();
 
     public async Task InitializeAsync()
     {
@@ -37,6 +40,9 @@ public sealed class ConversationModuleApiFactory : IAsyncLifetime
         builder.Services.AddSingleton<FakeChannelService>();
         builder.Services.AddSingleton<IChannelService>(provider =>
             provider.GetRequiredService<FakeChannelService>());
+        builder.Services.AddSingleton<FakeAccountService>();
+        builder.Services.AddSingleton<IAccountService>(provider =>
+            provider.GetRequiredService<FakeAccountService>());
         builder.Services.AddAuthentication(options =>
         {
             options.DefaultAuthenticateScheme = TestAuthenticationHandler.SchemeName;
@@ -54,6 +60,7 @@ public sealed class ConversationModuleApiFactory : IAsyncLifetime
         _app.UseAuthorization();
         _app.MapConversationEndpoints();
         _app.MapChannelEndpoints();
+        _app.MapAccountEndpoints();
         await _app.StartAsync();
         Client = _app.GetTestClient();
     }
