@@ -3,8 +3,7 @@ info:
   title: LinkSpace API
   version: 1.0.0
   description: |
-    Target REST and SignalR contract for the LinkSpace Android chat MVP. Most
-    operations are planned and are not implemented in the current starter yet.
+    Target REST and SignalR contract for the LinkSpace Android chat MVP.
 
     The implementation plan defers email verification, profile editing, private
     channels, channel editing/deletion, reactions, replies, message search,
@@ -601,9 +600,10 @@ paths:
       summary: Send a message to a direct conversation
       description: |
         Retrying with the same sender and client_message_id returns the original
-        message without creating another message or rebroadcasting it. Text
-        messages are supported; requests containing a file currently return
-        501 ATTACHMENTS_NOT_IMPLEMENTED.
+        message without creating another message or rebroadcasting it. Include
+        at most one file; the server identifies its type from its content,
+        rejects executable types, and stores it under a random private key.
+        Empty message text is allowed only when a file is attached.
       requestBody:
         required: true
         content:
@@ -632,11 +632,9 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '413':
-          description: The attached file exceeds the 10 MiB limit (FILE_TOO_LARGE).
+          $ref: '#/components/responses/FileTooLarge'
         '415':
-          description: The attached file type is not allowed (UNSUPPORTED_FILE_TYPE).
-        '501':
-          description: File attachments are not currently supported (ATTACHMENTS_NOT_IMPLEMENTED).
+          $ref: '#/components/responses/UnsupportedFileType'
 
   /channels/{channel_id}/messages:
     parameters:
@@ -694,9 +692,10 @@ paths:
       summary: Send a message to a channel
       description: |
         Retrying with the same sender and client_message_id returns the original
-        message without creating another message or rebroadcasting it. Text
-        messages are supported; requests containing a file currently return
-        501 ATTACHMENTS_NOT_IMPLEMENTED.
+        message without creating another message or rebroadcasting it. Include
+        at most one file; the server identifies its type from its content,
+        rejects executable types, and stores it under a random private key.
+        Empty message text is allowed only when a file is attached.
       requestBody:
         required: true
         content:
@@ -725,11 +724,9 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '413':
-          description: The attached file exceeds the 10 MiB limit (FILE_TOO_LARGE).
+          $ref: '#/components/responses/FileTooLarge'
         '415':
-          description: The attached file type is not allowed (UNSUPPORTED_FILE_TYPE).
-        '501':
-          description: File attachments are not currently supported (ATTACHMENTS_NOT_IMPLEMENTED).
+          $ref: '#/components/responses/UnsupportedFileType'
 
   /messages/{message_id}:
     parameters:
@@ -790,7 +787,7 @@ paths:
     get:
       tags: [Files]
       operationId: downloadAttachment
-      summary: Download an attachment
+      summary: Download an attachment after checking current conversation access
       responses:
         '200':
           description: File content.
@@ -951,6 +948,18 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    FileTooLarge:
+      description: Attachment exceeds the 10 MiB maximum (FILE_TOO_LARGE).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnsupportedFileType:
+      description: Attachment content is unsupported or executable (UNSUPPORTED_FILE_TYPE).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
     Error:
       type: object
@@ -986,7 +995,6 @@ components:
         - OWNER_MUST_TRANSFER
         - MESSAGE_DELETED
         - CLIENT_MESSAGE_ID_CONFLICT
-        - ATTACHMENTS_NOT_IMPLEMENTED
         - FILE_TOO_LARGE
         - UNSUPPORTED_FILE_TYPE
       x-enumDescriptions:
@@ -1005,7 +1013,6 @@ components:
         OWNER_MUST_TRANSFER: Channel owner must transfer ownership first.
         MESSAGE_DELETED: Deleted messages cannot be edited.
         CLIENT_MESSAGE_ID_CONFLICT: A client message ID was reused for a different conversation or channel.
-        ATTACHMENTS_NOT_IMPLEMENTED: File attachments are not currently supported.
         FILE_TOO_LARGE: Attachment exceeds the maximum allowed size.
         UNSUPPORTED_FILE_TYPE: Attachment file type is not allowed.
     RegisterRequest:
@@ -1280,11 +1287,13 @@ components:
         - required: [file]
       description: |
         Send as multipart/form-data. Include a file as binary content when
-        attaching one. At least one of non-whitespace content or file is
-        required. The server validates file content and size; executable files
-        are not allowed. The message and attachment metadata are committed
-        together, and incomplete file writes are cleaned up if the operation
-        fails.
+        attaching one. At most one file may be attached. At least one of
+        non-whitespace content or a file is required. The server validates file content and size;
+        executable file types are rejected. The message and attachment
+        metadata are committed together, and incomplete file writes are cleaned
+        up if the operation fails. Files are stored outside the public web root
+        and are served only after checking current conversation or channel
+        access.
       properties:
         client_message_id:
           type: string
@@ -1297,7 +1306,7 @@ components:
         file:
           type: string
           format: binary
-          description: Optional single attachment; maximum 10 MiB.
+          description: Optional single attachment; maximum 10 MiB. Executable types are rejected.
     EditMessageRequest:
       type: object
       required: [content]
@@ -1395,12 +1404,13 @@ components:
         size_bytes:
           type: integer
           format: int64
+          minimum: 0
           maximum: 10485760
         content_type:
           type: string
         download_url:
           type: string
-          format: uri
+          format: uri-reference
           description: Authenticated API download path; not a public storage URL.
         created_at:
           type: string

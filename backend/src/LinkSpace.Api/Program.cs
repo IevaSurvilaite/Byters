@@ -49,6 +49,7 @@ builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Email:
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddConversationModule();
+builder.Services.Configure<AttachmentStorageOptions>(builder.Configuration.GetSection("FileStorage"));
 builder.Services.AddMessageModule();
 builder.Services
     .AddAuthentication("Session")

@@ -16,4 +16,5 @@ public sealed class Message
     public User Sender { get; set; } = null!;
     public PrivateConversation? PrivateConversation { get; set; }
     public Channel? Channel { get; set; }
+    public FileAttachment? Attachment { get; set; }
 }

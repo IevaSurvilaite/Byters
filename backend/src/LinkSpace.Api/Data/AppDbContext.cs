@@ -12,6 +12,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Channel> Channels => Set<Channel>();
     public DbSet<ChannelMember> ChannelMembers => Set<ChannelMember>();
     public DbSet<Message> Messages => Set<Message>();
+    public DbSet<FileAttachment> FileAttachments => Set<FileAttachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -129,6 +130,24 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.HasOne(message => message.Channel)
                 .WithMany(channel => channel.Messages)
                 .HasForeignKey(message => message.ChannelId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<FileAttachment>(entity =>
+        {
+            entity.ToTable("file_attachments", table =>
+                table.HasCheckConstraint(
+                    "ck_file_attachments_size_bytes",
+                    $"\"SizeBytes\" >= 0 AND \"SizeBytes\" <= {LinkSpace.Api.Messaging.MessageConstants.MaxAttachmentSizeBytes}"));
+            entity.HasKey(attachment => attachment.Id);
+            entity.Property(attachment => attachment.FileName).HasMaxLength(255).IsRequired();
+            entity.Property(attachment => attachment.ContentType).HasMaxLength(127).IsRequired();
+            entity.Property(attachment => attachment.StorageKey).HasMaxLength(32).IsRequired();
+            entity.HasIndex(attachment => attachment.MessageId).IsUnique();
+            entity.HasIndex(attachment => attachment.StorageKey).IsUnique();
+            entity.HasOne(attachment => attachment.Message)
+                .WithOne(message => message.Attachment)
+                .HasForeignKey<FileAttachment>(attachment => attachment.MessageId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

@@ -4,6 +4,7 @@ public static class MessageModule
 {
     public static IServiceCollection AddMessageModule(this IServiceCollection services)
     {
+        services.AddSingleton<IAttachmentStorage, FileSystemAttachmentStorage>();
         services.AddScoped<IMessageRepository, MessageRepository>();
         services.AddScoped<IMessageService, MessageService>();
         services.AddScoped<IMessageEventPublisher, SignalRMessageEventPublisher>();

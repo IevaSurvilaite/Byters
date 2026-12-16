@@ -6,6 +6,8 @@ public static class MessageConstants
     public const int PageSizeDefault = 30;
     public const int PageSizeMin = 1;
     public const int PageSizeMax = 30;
+    public const long MaxAttachmentSizeBytes = 10 * 1024 * 1024;
+    public const int AttachmentFileNameMaxLength = 255;
     public const string ClientMessageIdIndex = "IX_messages_SenderId_client_message_id";
 
     public static class Messages
@@ -25,8 +27,10 @@ public static class MessageConstants
         public const string MessageDeleted = "Ištrintos žinutės redaguoti negalima.";
         public const string ClientMessageIdConflict =
             "Šis žinutės identifikatorius jau panaudotas kitame pokalbyje.";
-        public const string AttachmentsNotImplemented =
-            "Failų siuntimas dar neįgyvendintas.";
+        public const string AttachmentTooLarge = "Failas viršija didžiausią leidžiamą dydį.";
+        public const string UnsupportedAttachmentType = "Šio tipo failų siųsti negalima.";
+        public const string InvalidAttachmentName = "Nurodytas neteisingas failo pavadinimas.";
+        public const string TooManyAttachments = "Prie vienos žinutės galima pridėti tik vieną failą.";
     }
 
     public static class Fields
@@ -55,6 +59,7 @@ public static class MessageConstants
         public const string ConversationMessages = "/{conversationId:long}/messages";
         public const string ChannelMessages = "/{channelId:long}/messages";
         public const string MessageById = "/{messageId:long}";
+        public const string AttachmentDownload = "/{attachmentId:long}/download";
     }
 
     public static class OpenApi
@@ -72,6 +77,8 @@ public static class MessageConstants
         public const string EditSummary = "Edit a message authored by the current user";
         public const string DeleteName = "DeleteMessage";
         public const string DeleteSummary = "Delete a message authored by the current user";
+        public const string DownloadAttachmentName = "DownloadAttachment";
+        public const string DownloadAttachmentSummary = "Download an attachment with current conversation access";
     }
 
     public static class Events
@@ -87,6 +94,7 @@ public static class MessageConstants
         public const string NotAMember = "NOT_A_MEMBER";
         public const string MessageDeleted = "MESSAGE_DELETED";
         public const string ClientMessageIdConflict = "CLIENT_MESSAGE_ID_CONFLICT";
-        public const string AttachmentsNotImplemented = "ATTACHMENTS_NOT_IMPLEMENTED";
+        public const string FileTooLarge = "FILE_TOO_LARGE";
+        public const string UnsupportedFileType = "UNSUPPORTED_FILE_TYPE";
     }
 }

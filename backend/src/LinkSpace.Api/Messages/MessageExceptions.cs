@@ -20,3 +20,9 @@ public sealed class MessageDeletedException(string message) : MessageException(m
 
 public sealed class ClientMessageIdConflictException(string message) : MessageException(message);
 
+public sealed class AttachmentTooLargeException() :
+    MessageException(MessageConstants.Messages.AttachmentTooLarge);
+
+public sealed class UnsupportedAttachmentTypeException() :
+    MessageException(MessageConstants.Messages.UnsupportedAttachmentType);
+

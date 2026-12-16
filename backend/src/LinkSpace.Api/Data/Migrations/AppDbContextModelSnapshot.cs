@@ -153,6 +153,52 @@ namespace LinkSpace.Api.Data.Migrations
                     b.ToTable("email_verification_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("LinkSpace.Api.Data.Entities.FileAttachment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(127)
+                        .HasColumnType("character varying(127)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId")
+                        .IsUnique();
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique();
+
+                    b.ToTable("file_attachments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_file_attachments_size_bytes", "\"SizeBytes\" >= 0 AND \"SizeBytes\" <= 10485760");
+                        });
+                });
+
             modelBuilder.Entity("LinkSpace.Api.Data.Entities.Message", b =>
                 {
                     b.Property<long>("Id")
@@ -329,6 +375,17 @@ namespace LinkSpace.Api.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("LinkSpace.Api.Data.Entities.FileAttachment", b =>
+                {
+                    b.HasOne("LinkSpace.Api.Data.Entities.Message", "Message")
+                        .WithOne("Attachment")
+                        .HasForeignKey("LinkSpace.Api.Data.Entities.FileAttachment", "MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
             modelBuilder.Entity("LinkSpace.Api.Data.Entities.Message", b =>
                 {
                     b.HasOne("LinkSpace.Api.Data.Entities.Channel", "Channel")
@@ -378,6 +435,11 @@ namespace LinkSpace.Api.Data.Migrations
                     b.Navigation("Members");
 
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("LinkSpace.Api.Data.Entities.Message", b =>
+                {
+                    b.Navigation("Attachment");
                 });
 
             modelBuilder.Entity("LinkSpace.Api.Data.Entities.PrivateConversation", b =>
