@@ -2,7 +2,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { ChatMessage, Conversation, PublicUser } from "../api/types.ts";
-import { messagePreview } from "./format.ts";
+import { formatFileSize, messagePreview } from "./format.ts";
 
 const me: PublicUser = { id: 1, display_name: "Ana" };
 const bob: PublicUser = { id: 2, display_name: "Bob" };
@@ -55,5 +55,33 @@ describe("messagePreview (FR-2.4)", () => {
 
   it("keeps multi-line messages on one line", () => {
     assert.equal(messagePreview(direct(message(bob, "a\n\n b")), me.id), "a b");
+  });
+
+  it("shows the file name for a file sent without text, not 'deleted'", () => {
+    const withFile: ChatMessage = {
+      ...message(bob, null),
+      attachment: {
+        id: 5,
+        file_name: "ataskaita.pdf",
+        size_bytes: 2048,
+        content_type: "application/pdf",
+        download_url: "/api/v1/files/5/download",
+        created_at: "2026-12-14T10:00:00Z",
+      },
+    };
+    assert.equal(messagePreview(direct(withFile), me.id), "Failas: ataskaita.pdf");
+  });
+
+  it("says 'Failas' when the list has no file details", () => {
+    assert.equal(messagePreview(direct(message(me, null)), me.id), "Jūs: Failas");
+  });
+});
+
+describe("formatFileSize", () => {
+  it("uses B, KB and MB with a decimal comma", () => {
+    assert.equal(formatFileSize(512), "512 B");
+    assert.equal(formatFileSize(34 * 1024), "34 KB");
+    assert.equal(formatFileSize(2.4 * 1024 * 1024), "2,4 MB");
+    assert.equal(formatFileSize(10 * 1024 * 1024), "10 MB");
   });
 });

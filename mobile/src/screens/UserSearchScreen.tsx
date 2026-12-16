@@ -155,6 +155,9 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minHeight: 48,
+    // The browser's focus ring has style "auto", which ignores a 0 width. With "solid"
+    // the 0 width applies, so the ring no longer overlaps the box border.
+    outlineStyle: "solid",
     outlineWidth: 0,
     color: colors.text,
     fontSize: 16,

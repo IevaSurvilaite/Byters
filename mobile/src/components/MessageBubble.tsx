@@ -1,8 +1,10 @@
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import type { FileAttachment } from "../api/types";
 import type { ChatItem } from "../hooks/chatState";
 import { formatMessageTime } from "../formatting/format";
 import { text } from "../translations";
 import { colors } from "../theme";
+import { AttachmentChip } from "./AttachmentChip";
 
 interface MessageBubbleProps {
   item: ChatItem;
@@ -12,6 +14,9 @@ interface MessageBubbleProps {
   /** Opens edit / delete; given only for the user's own sent, not deleted messages (FR-4.3). */
   onOpenActions?: () => void;
   onRetry: () => void;
+  /** Removes a failed message that cannot be sent again (e.g. a refused file). */
+  onDismiss: () => void;
+  onOpenAttachment: (attachment: FileAttachment) => Promise<void>;
 }
 
 /** NFR-5.2: own messages show sending / sent; failed ones get a retry button instead. */
@@ -24,8 +29,12 @@ function statusLine({ message, status }: ChatItem, own: boolean): string {
   return own ? `${time}${edited} · ${text.chat.sent}` : `${time}${edited}`;
 }
 
-export function MessageBubble({ item, own, senderName, onOpenActions, onRetry }: MessageBubbleProps) {
-  const { message, status } = item;
+export function MessageBubble(props: MessageBubbleProps) {
+  const { item, own, senderName, onOpenActions, onRetry, onDismiss, onOpenAttachment } = props;
+  const { message, status, failure } = item;
+  // A file sent without text has content null, which does not mean it was deleted.
+  const hasText = !message.is_deleted && !!message.content;
+  const attachment = message.is_deleted ? null : message.attachment;
 
   return (
     <View style={[styles.row, own ? styles.rowOwn : styles.rowOther]}>
@@ -43,14 +52,27 @@ export function MessageBubble({ item, own, senderName, onOpenActions, onRetry }:
         ]}
       >
         {senderName && <Text style={styles.sender}>{senderName}</Text>}
-        {message.is_deleted ? (
-          <Text style={[styles.deleted, own && styles.deletedOwn]}>{text.chat.deleted}</Text>
-        ) : (
-          <Text style={[styles.content, own && styles.contentOwn]}>{message.content}</Text>
+        {message.is_deleted && <Text style={[styles.deleted, own && styles.deletedOwn]}>{text.chat.deleted}</Text>}
+        {attachment && (
+          <AttachmentChip
+            attachment={attachment}
+            own={own}
+            // Only a delivered file has a download link.
+            onOpen={status === "sent" && attachment.id > 0 ? onOpenAttachment : undefined}
+          />
         )}
+        {hasText && <Text style={[styles.content, own && styles.contentOwn]}>{message.content}</Text>}
         {status !== "failed" && <Text style={[styles.meta, own && styles.metaOwn]}>{statusLine(item, own)}</Text>}
       </Pressable>
-      {status === "failed" && (
+      {status === "failed" && failure?.retryable === false && (
+        <View style={styles.failure}>
+          <Text style={styles.retryText}>{failure.message}</Text>
+          <Pressable accessibilityRole="button" onPress={onDismiss} style={styles.dismiss} hitSlop={8}>
+            <Text style={styles.dismissText}>{text.chat.dismissFailed}</Text>
+          </Pressable>
+        </View>
+      )}
+      {status === "failed" && failure?.retryable !== false && (
         <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retry}>
           <Text style={styles.retryText}>{text.chat.sendFailed}</Text>
         </Pressable>
@@ -122,6 +144,20 @@ const styles = StyleSheet.create({
   retry: {
     minHeight: 48,
     justifyContent: "center",
+  },
+  failure: {
+    maxWidth: "80%",
+    paddingVertical: 6,
+    alignItems: "flex-end",
+  },
+  dismiss: {
+    minHeight: 40,
+    justifyContent: "center",
+  },
+  dismissText: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: "600",
   },
   retryText: {
     color: colors.error,

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text } from "react-native";
+import type { FileAttachment } from "../api/types";
 import type { ChatItem } from "../hooks/chatState";
 import { text } from "../translations";
 import { colors } from "../theme";
@@ -33,12 +34,15 @@ interface MessageListProps {
   older: OlderMessagesProps;
   onLoadOlder: () => void;
   onRetryMessage: (item: ChatItem) => void;
+  onDismissMessage: (item: ChatItem) => void;
   onMessageActions: (item: ChatItem) => void;
+  onOpenAttachment: (attachment: FileAttachment) => Promise<void>;
 }
 
 /** Newest message at the bottom; scrolling up loads older pages (FR-4.2). */
 export function MessageList(props: MessageListProps) {
   const { items, currentUserId, showSenderNames, older, onLoadOlder, onRetryMessage, onMessageActions } = props;
+  const { onDismissMessage, onOpenAttachment } = props;
   const newestFirst = useMemo(() => [...items].reverse(), [items]);
 
   return (
@@ -56,6 +60,8 @@ export function MessageList(props: MessageListProps) {
             senderName={!own && showSenderNames ? item.message.sender.display_name : undefined}
             onOpenActions={canChange ? () => onMessageActions(item) : undefined}
             onRetry={() => onRetryMessage(item)}
+            onDismiss={() => onDismissMessage(item)}
+            onOpenAttachment={onOpenAttachment}
           />
         );
       }}

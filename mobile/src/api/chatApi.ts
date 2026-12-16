@@ -7,6 +7,7 @@ import type {
   ConversationRef,
   CreateChannelRequest,
   DirectConversation,
+  FileAttachment,
   LoginRequest,
   MessagePage,
   MessagePageQuery,
@@ -46,7 +47,10 @@ export interface ChatApi {
   transferChannelOwnership(channelId: number, userId: number): Promise<ChannelMember>;
   /** Only participants or channel members may read and write (BR-12). */
   getMessages(conversation: ConversationRef, query?: MessagePageQuery): Promise<MessagePage>;
+  /** With a file: at most 10 MB, executables give 415 UNSUPPORTED_FILE_TYPE. */
   sendMessage(conversation: ConversationRef, body: SendMessageRequest): Promise<ChatMessage>;
+  /** Downloads with the current token and opens it (share sheet on the phone, download in the browser). */
+  openAttachment(attachment: FileAttachment): Promise<void>;
   /** Only the author may edit; deleted messages give 409 MESSAGE_DELETED (BR-9). */
   editMessage(messageId: number, content: string): Promise<ChatMessage>;
   deleteMessage(messageId: number): Promise<void>;

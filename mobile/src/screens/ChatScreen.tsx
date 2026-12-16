@@ -5,7 +5,7 @@ import { useHeaderHeight } from "@react-navigation/elements";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AppStackParamList } from "../navigation/RootNavigator";
 import type { ConversationRef } from "../api";
-import type { ChatMessage } from "../api/types";
+import type { ChatMessage, PickedFile } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { useChat } from "../hooks/useChat";
 import type { ChatItem } from "../hooks/chatState";
@@ -66,8 +66,8 @@ export function ChatScreen({ navigation, route }: Props) {
       ],
     });
 
-  const submit = async (draft: string) => {
-    if (!editing) return chat.send(draft);
+  const submit = async (draft: string, file?: PickedFile) => {
+    if (!editing) return chat.send(draft, file);
     const saved = await chat.edit(editing, draft);
     if (saved) setEditing(undefined);
     return saved;
@@ -103,7 +103,9 @@ export function ChatScreen({ navigation, route }: Props) {
         }}
         onLoadOlder={() => void chat.loadOlder()}
         onRetryMessage={chat.retry}
+        onDismissMessage={chat.dismiss}
         onMessageActions={showActions}
+        onOpenAttachment={chat.openAttachment}
       />
     );
   };
@@ -123,7 +125,8 @@ export function ChatScreen({ navigation, route }: Props) {
       )}
       <MessageComposer
         onSend={submit}
-        editingText={editing?.content ?? undefined}
+        // A file sent without text has content null; editing it adds text to the file.
+        editingText={editing ? (editing.content ?? "") : undefined}
         onCancelEdit={() => setEditing(undefined)}
       />
       {dialog}

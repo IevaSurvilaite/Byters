@@ -1,4 +1,5 @@
 import { ApiError } from "./apiError";
+import { appendFile, downloadAndOpen } from "./attachmentFiles";
 import type { ChatApi } from "./chatApi";
 import type {
   ApiErrorBody,
@@ -31,6 +32,8 @@ interface RequestOptions {
   body?: unknown;
   query?: Record<string, string | number | undefined>;
   authenticated?: boolean;
+  /** Overrides the usual request timeout, e.g. for file uploads. */
+  timeoutMs?: number;
 }
 
 const MISSING_BASE_URL =
@@ -87,18 +90,22 @@ function messagesPath(conversation: ConversationRef): string {
     : `/channels/${conversation.id}/messages`;
 }
 
-/** The server takes messages as multipart/form-data, ready for file attachments later. */
+/** The server takes messages as multipart/form-data, with at most one file. */
 function toFormData(body: SendMessageRequest): FormData {
   const form = new FormData();
   form.append("client_message_id", body.client_message_id);
   form.append("content", body.content);
+  if (body.file) appendFile(form, body.file);
   return form;
 }
 
+/** Uploading up to 10 MB over phone Wi-Fi can take longer than an ordinary request. */
+const UPLOAD_TIMEOUT_MS = 120_000;
+
 export function createHttpApi(options: HttpApiOptions): ChatApi {
-  async function send(url: string, init: RequestInit): Promise<Response> {
+  async function send(url: string, init: RequestInit, timeoutMs = options.timeoutMs): Promise<Response> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), options.timeoutMs);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
       return await fetch(url, { ...init, signal: controller.signal });
     } catch (error) {
@@ -116,7 +123,7 @@ export function createHttpApi(options: HttpApiOptions): ChatApi {
       throw new Error(MISSING_BASE_URL);
     }
 
-    const { method = "GET", body, query, authenticated = true } = requestOptions;
+    const { method = "GET", body, query, authenticated = true, timeoutMs } = requestOptions;
     const { payload, contentType } = encodeBody(body);
     const token = authenticated ? options.getAccessToken() : null;
     const headers: Record<string, string> = { Accept: "application/json" };
@@ -124,7 +131,7 @@ export function createHttpApi(options: HttpApiOptions): ChatApi {
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const url = `${options.baseUrl}${options.prefix}${path}${buildQuery(query)}`;
-    const response = await send(url, { method, headers, body: payload });
+    const response = await send(url, { method, headers, body: payload }, timeoutMs);
     if (response.status === 204) {
       return undefined as T;
     }
@@ -179,7 +186,15 @@ export function createHttpApi(options: HttpApiOptions): ChatApi {
     getMessages: (conversation, query = {}) =>
       request<MessagePage>(messagesPath(conversation), { query: { ...query } }),
     sendMessage: (conversation, body) =>
-      request<ChatMessage>(messagesPath(conversation), { method: "POST", body: toFormData(body) }),
+      request<ChatMessage>(messagesPath(conversation), {
+        method: "POST",
+        body: toFormData(body),
+        timeoutMs: body.file ? UPLOAD_TIMEOUT_MS : undefined,
+      }),
+    openAttachment: (attachment) => {
+      if (!options.baseUrl) throw new Error(MISSING_BASE_URL);
+      return downloadAndOpen(`${options.baseUrl}${attachment.download_url}`, options.getAccessToken(), attachment);
+    },
     editMessage: (messageId, content) =>
       request<ChatMessage>(`/messages/${messageId}`, { method: "PATCH", body: { content } }),
     deleteMessage: (messageId) => request<void>(`/messages/${messageId}`, { method: "DELETE" }),

@@ -1,9 +1,10 @@
 import { useCallback, useRef, useState } from "react";
 import type { ConversationRef } from "../api";
 import { getErrorMessage } from "../api/errors";
-import type { ChatMessage, PublicUser } from "../api/types";
+import type { ChatMessage, FileAttachment, PickedFile, PublicUser } from "../api/types";
 import { useApi, useRealtime } from "../auth/AuthContext";
 import { appConfig } from "../config";
+import { text } from "../translations";
 import { lastSentSeq, mergeSent, type ChatItem } from "./chatState";
 import { useLiveMessages } from "./useLiveMessages";
 import { useMessageHistory } from "./useMessageHistory";
@@ -20,15 +21,28 @@ export function useChat(conversation: ConversationRef, currentUser: PublicUser) 
 
   const getLastSeq = useCallback(() => lastSentSeq(itemsRef.current), []);
   const history = useMessageHistory(api, conversation, setItems);
-  const { send: sendAs, retry } = useMessageSending(api, conversation, setItems);
+  const { send: sendAs, retry, dismiss } = useMessageSending(api, conversation, setItems);
   useLiveMessages({ api, realtime, conversation, setItems, getLastSeq });
 
   const send = useCallback(
-    (draft: string) => {
+    (draft: string, file?: PickedFile) => {
       setActionError(undefined);
-      return sendAs(draft, currentUser);
+      return sendAs(draft, currentUser, file);
     },
     [sendAs, currentUser],
+  );
+
+  /** Downloads the file and opens it; a failure shows under the messages. */
+  const openAttachment = useCallback(
+    async (attachment: FileAttachment) => {
+      setActionError(undefined);
+      try {
+        await api.openAttachment(attachment);
+      } catch (error) {
+        setActionError(`${text.chat.attachmentFailed}. ${getErrorMessage(error)}`);
+      }
+    },
+    [api],
   );
 
   /** FR-4.3: the author edits their own message; the server marks it as edited. */
@@ -71,5 +85,5 @@ export function useChat(conversation: ConversationRef, currentUser: PublicUser) 
     [api],
   );
 
-  return { items, ...history, send, retry, edit, remove, actionError };
+  return { items, ...history, send, retry, dismiss, edit, remove, openAttachment, actionError };
 }
