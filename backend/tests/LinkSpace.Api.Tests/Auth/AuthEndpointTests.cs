@@ -5,7 +5,7 @@ using LinkSpace.Api;
 using LinkSpace.Api.Auth;
 using LinkSpace.Api.Tests.Infrastructure;
 
-namespace LinkSpace.Api.Tests;
+namespace LinkSpace.Api.Tests.Auth;
 
 public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
@@ -99,6 +99,29 @@ public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFac
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         var error = await ReadApiErrorAsync(response);
         Assert.Equal(ApiErrorCodes.EmailDeliveryFailed, error.Error);
+    }
+
+    [Fact]
+    public async Task UnexpectedException_ReturnsInternalServerErrorWithoutDetails()
+    {
+        const string internalDetail = "database password leaked in exception text";
+        _service.RegisterException = new InvalidOperationException(internalDetail);
+
+        var response = await _client.PostAsJsonAsync(
+            "/api/v1/auth/register",
+            new RegisterRequest
+            {
+                Email = "user@example.com",
+                DisplayName = "Test User",
+                Password = "password123"
+            });
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(internalDetail, body);
+        var error = await ReadApiErrorAsync(response);
+        Assert.Equal(ApiErrorCodes.InternalServerError, error.Error);
+        Assert.Equal(ApiErrorMessages.InternalServerError, error.Message);
     }
 
     [Theory]

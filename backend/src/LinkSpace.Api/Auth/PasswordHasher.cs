@@ -44,5 +44,9 @@ internal static class PasswordHasher
         {
             return false;
         }
+        catch (CryptographicException)
+        {
+            return false;
+        }
     }
 }

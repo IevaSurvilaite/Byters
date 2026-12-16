@@ -1006,6 +1006,7 @@ components:
         - ATTACHMENTS_NOT_IMPLEMENTED
         - FILE_TOO_LARGE
         - UNSUPPORTED_FILE_TYPE
+        - INTERNAL_SERVER_ERROR
       x-enumDescriptions:
         VALIDATION_ERROR: Request fields failed validation.
         EMAIL_TAKEN: Email address is already registered.
@@ -1025,6 +1026,7 @@ components:
         ATTACHMENTS_NOT_IMPLEMENTED: File attachments are not currently supported.
         FILE_TOO_LARGE: Attachment exceeds the maximum allowed size.
         UNSUPPORTED_FILE_TYPE: Attachment file type is not allowed.
+        INTERNAL_SERVER_ERROR: An unexpected server error occurred; returned with HTTP 500.
     RegisterRequest:
       type: object
       required: [email, display_name, password]

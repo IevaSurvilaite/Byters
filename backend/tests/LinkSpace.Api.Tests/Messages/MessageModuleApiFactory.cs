@@ -1,3 +1,4 @@
+using LinkSpace.Api;
 using LinkSpace.Api.Messaging;
 using LinkSpace.Api.Tests.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
@@ -22,6 +23,7 @@ public sealed class MessageModuleApiFactory : IAsyncLifetime
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddProblemDetails();
+        builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
         builder.Services.AddSingleton<FakeMessageService>();
         builder.Services.AddSingleton<IMessageService>(provider =>
             provider.GetRequiredService<FakeMessageService>());

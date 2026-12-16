@@ -4,7 +4,7 @@ using System.Text;
 using LinkSpace.Api.Auth;
 using Microsoft.Extensions.Options;
 
-namespace LinkSpace.Api.Tests;
+namespace LinkSpace.Api.Tests.Auth;
 
 public sealed class SmtpEmailSenderTests
 {
@@ -52,6 +52,28 @@ public sealed class SmtpEmailSenderTests
         await Assert.ThrowsAsync<EmailDeliveryException>(() =>
             sender.SendVerificationEmailAsync(
                 "user@example.com",
+                "Test User",
+                "https://linkspace.test/verify?token=test-token",
+                CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("invalid-from-address", "user@example.com")]
+    [InlineData("noreply@example.com", "invalid-recipient-address")]
+    public async Task SendVerificationEmailAsync_ReportsInvalidEmailAddressesAsDeliveryFailure(
+        string fromAddress,
+        string recipientAddress)
+    {
+        var sender = new SmtpEmailSender(Options.Create(new SmtpOptions
+        {
+            Host = "localhost",
+            Port = 25,
+            FromAddress = fromAddress
+        }));
+
+        await Assert.ThrowsAsync<EmailDeliveryException>(() =>
+            sender.SendVerificationEmailAsync(
+                recipientAddress,
                 "Test User",
                 "https://linkspace.test/verify?token=test-token",
                 CancellationToken.None));

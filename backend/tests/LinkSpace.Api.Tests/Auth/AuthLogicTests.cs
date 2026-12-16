@@ -1,6 +1,7 @@
 using LinkSpace.Api.Auth;
+using System;
 
-namespace LinkSpace.Api.Tests;
+namespace LinkSpace.Api.Tests.Auth;
 
 public sealed class AuthLogicTests
 {
@@ -30,5 +31,14 @@ public sealed class AuthLogicTests
     public void PasswordHasher_RejectsMalformedEncodedValues()
     {
         Assert.False(PasswordHasher.Verify("password", "not-base64", "also-not-base64"));
+    }
+
+    [Fact]
+    public void PasswordHasher_RejectsInvalidDecodedValues()
+    {
+        Assert.False(PasswordHasher.Verify(
+            "password",
+            Convert.ToBase64String(new byte[32]),
+            Convert.ToBase64String(Array.Empty<byte>())));
     }
 }
