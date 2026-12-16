@@ -1,3 +1,4 @@
+using LinkSpace.Api.Accounts;
 using LinkSpace.Api.Auth;
 using LinkSpace.Api.Conversations;
 using LinkSpace.Api.Data;
@@ -50,6 +51,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddConversationModule();
 builder.Services.AddMessageModule();
+builder.Services.AddAccountModule();
 builder.Services
     .AddAuthentication("Session")
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>("Session", _ => { });
@@ -110,6 +112,7 @@ app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapConversationModule();
 app.MapMessageModule();
+app.MapAccountModule();
 app.MapHub<ChatHub>("/hubs/chat").RequireAuthorization();
 
 app.Run();

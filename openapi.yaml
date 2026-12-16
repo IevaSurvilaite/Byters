@@ -237,6 +237,23 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Users]
+      operationId: deleteCurrentUser
+      summary: Delete the signed-in user's account
+      description: |
+        Removes the user's personal data: the display name becomes "Ištrinta paskyra",
+        the email and password are cleared and every session ends. The user's messages
+        keep their place but lose their text (BR-10). Channels the user owned are handed
+        to the member who joined first, or deleted when no other members remain (BR-6).
+        A deleted account no longer appears in user search and cannot be messaged or added
+        to channels. Repeating the request after deletion is not possible because the
+        session no longer exists.
+      responses:
+        '204':
+          description: Account deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /users:
     get:

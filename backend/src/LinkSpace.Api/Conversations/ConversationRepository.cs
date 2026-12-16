@@ -9,7 +9,7 @@ public sealed class ConversationRepository(AppDbContext db) : IConversationRepos
 {
     public Task<User?> FindUserAsync(long userId, CancellationToken cancellationToken) =>
         db.Users.AsNoTracking()
-            .SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
+            .SingleOrDefaultAsync(user => user.Id == userId && user.DeletedAt == null, cancellationToken);
 
     public async Task<IReadOnlyList<PublicUserResponse>> SearchUsersAsync(
         long currentUserId, string query, long? afterUserId, int count, CancellationToken cancellationToken)
@@ -20,6 +20,7 @@ public sealed class ConversationRepository(AppDbContext db) : IConversationRepos
         return await db.Users.AsNoTracking()
             .Where(user => user.Id != currentUserId
                 && user.EmailVerifiedAt != null
+                && user.DeletedAt == null
                 && (afterUserId == null || user.Id > afterUserId)
                 && (user.DisplayName.ToLower().Contains(nameQuery) || user.NormalizedEmail.Contains(emailQuery)))
             .OrderBy(user => user.Id)
