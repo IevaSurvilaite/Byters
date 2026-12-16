@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Feather } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
+import { File } from "expo-file-system";
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { PickedFile } from "../api/types";
@@ -17,8 +18,27 @@ interface MessageComposerProps {
   onCancelEdit: () => void;
 }
 
+/**
+ * Phone: expo-file-system's picker, because in Expo Go the app may not read the copy
+ * that expo-document-picker leaves in its cache ("Missing 'READ' permission").
+ * The File it returns keeps the permission, so the upload reads it from there.
+ */
+async function pickNativeFile(): Promise<PickedFile | undefined> {
+  const picked = await File.pickFileAsync();
+  if (picked.canceled) return undefined;
+  const chosen = picked.result;
+  return {
+    uri: chosen.uri,
+    name: chosen.name,
+    size: chosen.size,
+    mimeType: chosen.type || "application/octet-stream",
+    readBytes: () => chosen.bytes(),
+  };
+}
+
 /** Opens the system file picker; undefined when the user cancels. */
 async function pickFile(): Promise<PickedFile | undefined> {
+  if (Platform.OS !== "web") return pickNativeFile();
   const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
   const asset = result.canceled ? undefined : result.assets[0];
   if (!asset) return undefined;

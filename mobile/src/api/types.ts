@@ -148,6 +148,8 @@ export interface PickedFile {
   mimeType: string;
   /** The browser File; only on web, where FormData needs the real object. */
   webFile?: Blob;
+  /** Reads the file on the phone, through the picker's own read permission. */
+  readBytes?: () => Promise<Uint8Array>;
 }
 
 /** A chat message. Deleted messages keep their place but lose their content (BR-10). */

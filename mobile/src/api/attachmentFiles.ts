@@ -5,16 +5,23 @@ import { ApiError } from "./apiError";
 import type { FileAttachment, PickedFile } from "./types";
 
 /**
- * Adds the picked file to the message form. The browser needs the real File object;
- * React Native reads the file itself from { uri, name, type }.
+ * Adds the picked file to the message form. The browser needs the real File object.
+ * On the phone Expo replaces fetch with expo/fetch, which rejects React Native's
+ * { uri, name, type } parts ("Unsupported FormDataPart implementation"); it reads any
+ * part that has bytes(), so the file is read when the request is sent, through the
+ * picker's read permission (readBytes).
  */
 export function appendFile(form: FormData, file: PickedFile): void {
   if (Platform.OS === "web" && file.webFile) {
     form.append("file", file.webFile, file.name);
     return;
   }
-  const nativeFile = { uri: file.uri, name: file.name, type: file.mimeType };
-  form.append("file", nativeFile as unknown as Blob);
+  const part = {
+    name: file.name,
+    type: file.mimeType,
+    bytes: file.readBytes ?? (() => new File(file.uri).bytes()),
+  };
+  form.append("file", part as unknown as Blob);
 }
 
 /** A name that is safe as one file name on the phone (no folders, no odd characters). */
