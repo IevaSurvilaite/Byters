@@ -6,7 +6,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-na
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { PickedFile } from "../api/types";
 import { appConfig } from "../config";
-import { attachmentIcon, formatFileSize } from "../formatting/format";
+import { attachmentIcon, formatFileSize, uploadFileName } from "../formatting/format";
 import { text } from "../translations";
 import { colors } from "../theme";
 
@@ -27,11 +27,12 @@ async function pickNativeFile(): Promise<PickedFile | undefined> {
   const picked = await File.pickFileAsync();
   if (picked.canceled) return undefined;
   const chosen = picked.result;
+  const mimeType = chosen.type || "application/octet-stream";
   return {
     uri: chosen.uri,
-    name: chosen.name,
+    name: uploadFileName(chosen.name, mimeType),
     size: chosen.size,
-    mimeType: chosen.type || "application/octet-stream",
+    mimeType,
     readBytes: () => chosen.bytes(),
   };
 }

@@ -2,7 +2,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { ChatMessage, Conversation, PublicUser } from "../api/types.ts";
-import { formatFileSize, messagePreview } from "./format.ts";
+import { formatFileSize, messagePreview, uploadFileName } from "./format.ts";
 
 const me: PublicUser = { id: 1, display_name: "Ana" };
 const bob: PublicUser = { id: 2, display_name: "Bob" };
@@ -74,6 +74,24 @@ describe("messagePreview (FR-2.4)", () => {
 
   it("says 'Failas' when the list has no file details", () => {
     assert.equal(messagePreview(direct(message(me, null)), me.id), "Jūs: Failas");
+  });
+});
+
+describe("uploadFileName", () => {
+  it("adds the extension when Android gives only a picker ID", () => {
+    assert.equal(uploadFileName("image:1000045365", "image/gif"), "image_1000045365.gif");
+  });
+
+  it("keeps a name that already has an extension", () => {
+    assert.equal(uploadFileName("Screenshot_2026.jpg", "image/jpeg"), "Screenshot_2026.jpg");
+  });
+
+  it("removes Lithuanian letters and spaces, which expo/fetch would percent-encode", () => {
+    assert.equal(uploadFileName("Ataskaita šiandien.pdf", "application/pdf"), "Ataskaita_siandien.pdf");
+  });
+
+  it("leaves an unknown type without an extension", () => {
+    assert.equal(uploadFileName("duomenys", "application/octet-stream"), "duomenys");
   });
 });
 

@@ -59,6 +59,34 @@ export function formatFileSize(bytes: number): string {
   return `${megabytes.toFixed(megabytes < 10 ? 1 : 0).replace(".", ",")} MB`;
 }
 
+const EXTENSIONS: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/heic": "heic",
+  "video/mp4": "mp4",
+  "video/quicktime": "mov",
+  "audio/mpeg": "mp3",
+  "application/pdf": "pdf",
+  "application/zip": "zip",
+  "text/plain": "txt",
+};
+
+/**
+ * The name a file is uploaded with from the phone.
+ * - Android's photo picker may give an ID like "image:1000045365" with no extension,
+ *   so the extension is added from the MIME type; otherwise the download cannot be opened.
+ * - expo/fetch percent-encodes the multipart filename and the server stores it as sent,
+ *   so only characters that encoding leaves alone are kept ("š" → "s", space → "_").
+ */
+export function uploadFileName(name: string, mimeType: string): string {
+  const ascii = name.normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const safe = ascii.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "") || "failas";
+  const extension = EXTENSIONS[mimeType.toLowerCase()];
+  return extension && !/\.[A-Za-z0-9]{1,8}$/.test(safe) ? `${safe}.${extension}` : safe;
+}
+
 /** Feather icon for a file's MIME type. */
 export function attachmentIcon(contentType: string): "image" | "film" | "music" | "file-text" | "archive" | "file" {
   const type = contentType.toLowerCase();
